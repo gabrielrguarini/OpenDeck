@@ -1,4 +1,4 @@
-param([string]$LocalMp4, [switch]$Arena, [switch]$WaitForClip, [switch]$ChooseFile, [string]$Presentation)
+param([string]$LocalMp4, [switch]$Arena, [switch]$WaitForClip, [switch]$ChooseFile, [string]$Presentation, [string]$ControlId)
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Execute com powershell -STA' }
 if ($ChooseFile -and !$Presentation) {
@@ -34,12 +34,21 @@ if ($Presentation) {
 }
 $root = Split-Path $PSScriptRoot
 $program = if ($Arena) { 'spout-probe.exe' } else { 'capture-probe.exe' }
-$probe = Get-Item -LiteralPath "$root/out/$program"
-$work = New-Item -ItemType Directory -Path "$root/out/probe-$([guid]::NewGuid())"
+$output = "$root/out"
+if ($ControlId) {
+    if ($ControlId -notmatch '^Presentation-[0-9a-f-]+$') { throw 'Sessao invalida' }
+    $probe = Get-Item -LiteralPath "$PSScriptRoot/$program"
+    $output = [IO.Path]::GetTempPath()
+    $events = @('stop','prev','next','go') | ForEach-Object { [Threading.EventWaitHandle]::OpenExisting("$ControlId-$_") }
+    $pageMap = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$ControlId-page")
+    $pageView = $pageMap.CreateViewAccessor(0,4,[IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+} else { $probe = Get-Item -LiteralPath "$output/$program" }
+$work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())"
 $ppt = New-Object -ComObject PowerPoint.Application
 $path = Join-Path $work.FullName "$($work.Name).pptx"
 try {
     if ($Presentation) {
+        if ($ControlId -and $ppt.Presentations.Count -gt 0) { throw 'Feche outras apresentacoes antes de iniciar esta sessao de teste' }
         $path = $inputFile.FullName
         foreach ($openDeck in $ppt.Presentations) {
             if ($openDeck.FullName -eq $path) { throw 'Feche este arquivo no PowerPoint antes do teste' }
@@ -90,7 +99,47 @@ try {
                 $originalLeft = $show.Left
                 $show.Left = (2 * [Math]::Max(1,$bounds.Right)) + 1024
             }
-            $process = Start-Process $probe.FullName -ArgumentList $hwnd -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
+            $arguments = @("$hwnd")
+            if ($ControlId) {
+                Add-Type -Namespace Presentation -Name Window -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetLayeredWindowAttributes(IntPtr hwnd,uint key,byte alpha,uint flags);
+'@
+                $hw = [IntPtr]$hwnd
+                $style = [Presentation.Window]::GetWindowLongPtr($hw,-20).ToInt64()
+                # Keep DWM composing the slideshow without intercepting clicks or showing a taskbar button.
+                $extended = 0x08000000 -bor 0x80000 -bor 0x80 -bor 0x20 # NOACTIVATE, LAYERED, TOOLWINDOW, TRANSPARENT
+                [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr](($style -band (-bnot 0x40000)) -bor $extended))
+                if (![Presentation.Window]::SetLayeredWindowAttributes($hw,0,0,2)) { throw 'Falha ao tornar a janela transparente' }
+                if (![Presentation.Window]::SetWindowPos($hw,[IntPtr]1,$bounds.Left,$bounds.Top,1280,720,0x30)) { throw 'Falha ao posicionar janela tecnica' }
+                $arguments += $ControlId
+            }
+            $process = Start-Process $probe.FullName -ArgumentList $arguments -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
+            if ($ControlId) {
+                $deadline = [DateTime]::UtcNow.AddSeconds(15)
+                while (!(Select-String -LiteralPath "$work/frames.csv" -SimpleMatch 'Spout sender ready' -Quiet)) {
+                    if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'A captura nao recebeu a primeira textura' }
+                    Start-Sleep -Milliseconds 100
+                }
+                while (!$process.HasExited) {
+                    switch ([Threading.WaitHandle]::WaitAny($events,200)) {
+                        0 { return }
+                        1 { $show.View.Previous(); "previous,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv" }
+                        2 { $show.View.Next(); "next,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv" }
+                        3 {
+                            $target = $pageView.ReadInt32(0)
+                            if ($target -ge 1 -and $target -le $deck.Slides.Count) { $show.View.GotoSlide($target) }
+                        }
+                    }
+                }
+                throw "Captura terminou com codigo $($process.ExitCode)"
+            }
             if ($Arena) {
                 $deadline = [DateTime]::UtcNow.AddSeconds(15)
                 while (!(Select-String -LiteralPath "$work/frames.csv" -SimpleMatch 'Spout sender ready' -Quiet)) {
@@ -144,9 +193,13 @@ try {
         } finally {
             if ($null -ne $originalLeft) { try { $show.Left = $originalLeft } catch { Write-Warning $_ } }
             try { $show.View.Exit() } catch { Write-Warning $_ }
+            if ($null -ne $style) { [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr]$style) }
             if ($Arena -and $process -and !$process.WaitForExit(3000)) { $process.Kill() }
         }
     } finally { try { $deck.Close() } catch { Write-Warning $_ } }
+} catch {
+    if ($ControlId) { $_ | Out-String | Set-Content -LiteralPath "$work/session-error.txt" }
+    throw
 } finally {
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt)
     Write-Output $work.FullName

@@ -13,6 +13,11 @@
 #ifdef PRESENTATION_SPOUT
 #include <dxgi1_6.h>
 #include "SpoutDX.h"
+#include <winrt/Windows.Data.Pdf.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.Imaging.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.Streams.h>
 #endif
 
 using namespace winrt;
@@ -20,13 +25,8 @@ using namespace winrt::Windows::Graphics::Capture;
 using namespace winrt::Windows::Graphics::DirectX;
 
 int wmain(int argc, wchar_t** argv) try {
-    if (argc != 2) return 2;
+    if (argc < 2) return 2;
     init_apartment();
-    HWND hwnd = reinterpret_cast<HWND>(std::stoull(argv[1]));
-    if (!IsWindow(hwnd) || !GraphicsCaptureSession::IsSupported()) return 3;
-    auto factory = get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
-    GraphicsCaptureItem item{nullptr};
-    check_hresult(factory->CreateForWindow(hwnd, guid_of<GraphicsCaptureItem>(), put_abi(item)));
     com_ptr<ID3D11Device> device;
     com_ptr<ID3D11DeviceContext> context;
     com_ptr<IDXGIAdapter1> adapter;
@@ -42,23 +42,83 @@ int wmain(int argc, wchar_t** argv) try {
     check_hresult(D3D11CreateDevice(adapter.get(), adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
         device.put(), nullptr, context.put()));
+#ifdef PRESENTATION_SPOUT
+    const bool pdf = wcscmp(argv[1], L"--pdf") == 0;
+    if (pdf && argc != 4) return 2;
+    std::string name = argc >= 3 ? to_string(hstring(argv[2])) : "Presentation Source Test";
+    handle sessionStop;
+    if (argc>=3) {
+        sessionStop.attach(OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-stop").c_str()));
+        if (!sessionStop) return 8;
+    }
+    spoutDX sender;
+    if (!sender.OpenDirectX11(device.get()) || !sender.SetSenderName(name.c_str())) return 6;
+    if (pdf) {
+        using namespace winrt::Windows;
+        handle previous{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-prev").c_str())};
+        handle next{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-next").c_str())};
+        handle stop{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-stop").c_str())};
+        handle go{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-go").c_str())};
+        handle map{OpenFileMappingW(FILE_MAP_READ,FALSE,(std::wstring(argv[2])+L"-page").c_str())};
+        HANDLE events[]{stop.get(),previous.get(),next.get(),go.get()};
+        auto file = Storage::StorageFile::GetFileFromPathAsync(argv[3]).get();
+        auto doc = Data::Pdf::PdfDocument::LoadFromFileAsync(file).get();
+        unsigned index = 0;
+        for (;;) {
+            auto page = doc.GetPage(index);
+            auto size = page.Size();
+            auto scale = (std::min)(1920.f/size.Width,1080.f/size.Height);
+            Data::Pdf::PdfPageRenderOptions options;
+            options.DestinationWidth((std::max)(1u,unsigned(size.Width*scale)));
+            options.DestinationHeight((std::max)(1u,unsigned(size.Height*scale)));
+            Storage::Streams::InMemoryRandomAccessStream stream;
+            page.RenderToStreamAsync(stream,options).get();
+            stream.Seek(0);
+            auto decoder = Graphics::Imaging::BitmapDecoder::CreateAsync(stream).get();
+            auto pixels = decoder.GetPixelDataAsync(Graphics::Imaging::BitmapPixelFormat::Bgra8,
+                Graphics::Imaging::BitmapAlphaMode::Straight,Graphics::Imaging::BitmapTransform{},
+                Graphics::Imaging::ExifOrientationMode::IgnoreExifOrientation,
+                Graphics::Imaging::ColorManagementMode::DoNotColorManage).get().DetachPixelData();
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width=decoder.PixelWidth(); desc.Height=decoder.PixelHeight();
+            desc.MipLevels=desc.ArraySize=desc.SampleDesc.Count=1;
+            desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+            D3D11_SUBRESOURCE_DATA data{pixels.data(),desc.Width*4,0};
+            com_ptr<ID3D11Texture2D> texture;
+            check_hresult(device->CreateTexture2D(&desc,&data,texture.put()));
+            if (!sender.SendTexture(texture.get())) return 7;
+            auto event=WaitForMultipleObjects(4,events,FALSE,INFINITE);
+            if (event==WAIT_OBJECT_0) return 0;
+            if (event==WAIT_OBJECT_0+1 && index>0) --index;
+            if (event==WAIT_OBJECT_0+2 && index+1<doc.PageCount()) ++index;
+            if (event==WAIT_OBJECT_0+3) {
+                auto target=static_cast<const LONG*>(MapViewOfFile(map.get(),FILE_MAP_READ,0,0,sizeof(LONG)));
+                if (!target) return 8;
+                if (*target>0 && unsigned(*target)<=doc.PageCount()) index=unsigned(*target)-1;
+                UnmapViewOfFile(target);
+            }
+            if (event==WAIT_FAILED) return 8;
+        }
+    }
+#endif
+    HWND hwnd = reinterpret_cast<HWND>(std::stoull(argv[1]));
+    if (!IsWindow(hwnd) || !GraphicsCaptureSession::IsSupported()) return 3;
+    auto factory = get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
+    GraphicsCaptureItem item{nullptr};
+    check_hresult(factory->CreateForWindow(hwnd, guid_of<GraphicsCaptureItem>(), put_abi(item)));
     com_ptr<::IInspectable> wrapper;
     check_hresult(CreateDirect3D11DeviceFromDXGIDevice(device.as<IDXGIDevice>().get(), wrapper.put()));
     auto pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
         wrapper.as<Direct3D11::IDirect3DDevice>(), DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size());
     auto session = pool.CreateCaptureSession(item);
     session.StartCapture();
-#ifdef PRESENTATION_SPOUT
-    spoutDX sender;
-    if (!sender.OpenDirectX11(device.get()) || !sender.SetSenderName("Presentation Source Test")) return 6;
-#endif
     using clock = std::chrono::steady_clock;
     auto start = clock::now();
     unsigned samples = 0;
     std::cout << "sample,elapsed_ms,foreground_hwnd\n";
 #ifdef PRESENTATION_SPOUT
     // The PowerPoint script owns the slideshow window and closes it after the test.
-    while (IsWindow(hwnd)) {
+    while (IsWindow(hwnd) && (!sessionStop || WaitForSingleObject(sessionStop.get(),0)==WAIT_TIMEOUT)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
 #else
     while (clock::now() - start < std::chrono::seconds(20)) {
