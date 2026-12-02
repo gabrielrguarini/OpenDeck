@@ -6,4 +6,6 @@ No ensaio local `out/probe-74cfd56a-2e18-46ee-b794-f9d3bff2c2f0`, a captura gero
 
 O BTX 6.3.0 instalado contém a DLL FFGL, scripts e mutool. O render_pptx.ps1 exporta cada slide para um PNG. Isso explica a reprodução estática observada pelo operador. Os fontes C++ da DLL não apareceram no diretório instalado. O BTX serve de referência para seleção de arquivo e navegação.
 
-Próximos ensaios: Gradients em clip, captura em segundo plano com Arena mantendo foco, publicação Spout, confirmação de áudio e comparação visual com Office. O gate da etapa 0 permanece aberto.
+No teste manual, o operador viu a animação e o vídeo em movimento e ouviu o áudio no PowerPoint. Também confirmou que o Arena abriu e exibiu o gradiente da DLL de exemplo.
+
+O próximo ensaio deve publicar a captura por Spout e comparar a imagem recebida com o slideshow, mantendo o Arena em primeiro plano. Ainda é preciso verificar se o áudio cessa ao sair do slide de vídeo. A etapa 0 permanece aberta.
