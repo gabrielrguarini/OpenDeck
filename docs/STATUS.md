@@ -8,5 +8,7 @@ O BTX 6.3.0 instalado contém a DLL FFGL, scripts e mutool. O render_pptx.ps1 ex
 
 No teste manual, o operador viu a animação e o vídeo em movimento e ouviu o áudio no PowerPoint. Também confirmou que o Arena abriu e exibiu o gradiente da DLL de exemplo.
 
-O ensaio `out/probe-d163007c-7ffb-42f5-a9ad-455d90feaabd` executou o emissor x64. SpoutDX confirmou o primeiro envio da textura WGC. Os índices de clique foram 1, 2 e 3 e a posição do vídeo avançou de 3159 a 7203 ms. O script terminou com código zero. Resta verificar a imagem recebida no clip com o Arena em primeiro plano e se o som cessa no último slide. A etapa 0 permanece aberta.
-O log do Arena identifica a RTX 4060 como renderizador. Um teste D3D11 com textura compartilhada retornou 0x80070057 entre a Intel UHD (adaptador padrão) e a RTX, e S_OK entre dois dispositivos na RTX. Após recompilar, o emissor WGC registrou a RTX e publicou a primeira textura. A recepção visual no clip aguarda confirmação.
+O ensaio `out/probe-d163007c-7ffb-42f5-a9ad-455d90feaabd` executou o emissor x64. SpoutDX confirmou o primeiro envio da textura WGC. Os índices de clique foram 1, 2 e 3 e a posição do vídeo avançou de 3159 a 7203 ms. O script terminou com código zero.
+O log do Arena identifica a RTX 4060 como renderizador. Um teste D3D11 com textura compartilhada retornou 0x80070057 entre a Intel UHD (adaptador padrão) e a RTX, e S_OK entre dois dispositivos na RTX. Após recompilar, o emissor WGC registrou a RTX e publicou a primeira textura.
+
+No teste manual após a correção da GPU, o operador viu o slide, as animações e o vídeo dentro do clip do Arena e ouviu o som emitido pelo PowerPoint. A recepção da imagem via Spout foi confirmada nessa configuração. A etapa 0 permanece aberta para os ensaios de foco, posição da janela e interrupção do áudio ao sair do slide.
