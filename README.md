@@ -4,6 +4,12 @@ Experimento Windows x64 para o Resolume Arena. O primeiro ensaio usa a Source Gr
 
 ## Reproduzir a etapa 0
 
+### Escolher um PPTX e navegar
+
+Abra **Abrir PowerPoint no Arena.cmd** para escolher o arquivo ou arraste um PPTX local sobre esse lançador no Explorer. Feche a apresentação no PowerPoint antes de iniciar. No Arena, arraste **Presentation Source Test** de Sources para um clip. Na janela de comando, digite o número do slide e pressione Enter para saltar. Enter sozinho avança uma etapa, P retorna uma etapa e Q encerra. Este protótipo aceita mídia incorporada e verifica vínculos externos antes da abertura.
+
+O PowerPoint executa o slideshow em janela e o lançador solicita posicionamento fora da área visível após a abertura. Ainda é possível ver a janela brevemente. O seletor e a navegação deste ensaio ficam no lançador externo.
+
 ### Ver os slides de teste no Arena por Spout
 
 Abra o Arena e dê duplo clique em **Testar no Arena.cmd**. Em **Sources**, procure **Presentation Source Test** na seção Spout, arraste para um clip vazio e ative o clip. O título aparece primeiro. O emissor aguarda enquanto você conecta o clip. Quando o título aparecer, pressione Enter na janela do teste e volte ao Arena para acompanhar os efeitos e o vídeo. Mantenha o Arena em primeiro plano e observe se a imagem continua mudando e se o som para no último slide. O áudio sai pelo PowerPoint. O emissor termina junto com o ensaio. Execute o mesmo arquivo para repetir.

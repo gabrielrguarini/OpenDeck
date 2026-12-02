@@ -1,8 +1,37 @@
-param([Parameter(Mandatory)][string]$LocalMp4, [switch]$Arena, [switch]$WaitForClip)
+param([string]$LocalMp4, [switch]$Arena, [switch]$WaitForClip, [switch]$ChooseFile, [string]$Presentation)
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Execute com powershell -STA' }
-$video = Get-Item -LiteralPath $LocalMp4
-if ($video.Extension -ine '.mp4' -or $video.FullName.StartsWith('\\')) { throw 'Selecione um MP4 local' }
+if ($ChooseFile -and !$Presentation) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $picker = New-Object Windows.Forms.OpenFileDialog
+    try {
+        $picker.Filter = 'PowerPoint (*.pptx)|*.pptx'
+        if ($picker.ShowDialog() -ne 'OK') { return }
+        $Presentation = $picker.FileName
+    } finally { $picker.Dispose() }
+}
+if ($Presentation) {
+    $inputFile = Get-Item -LiteralPath $Presentation
+    if ($inputFile.Extension -ine '.pptx' -or $inputFile.FullName.StartsWith('\\')) { throw 'Selecione um PPTX local' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($inputFile.FullName)
+    try {
+        foreach ($entry in $zip.Entries) {
+            if ($entry.FullName -match 'vbaProject|/activeX/|/embeddings/') { throw 'Objeto incorporado ou macro fora do escopo deste teste' }
+            if ($entry.Name -like '*.rels') {
+                $reader = [Xml.XmlReader]::Create($entry.Open(),(New-Object Xml.XmlReaderSettings -Property @{CloseInput=$true}))
+                try {
+                    while ($reader.Read()) {
+                        if ($reader.LocalName -eq 'Relationship' -and $reader.GetAttribute('TargetMode') -eq 'External') { throw 'Este ensaio aceita somente arquivos sem vinculos externos' }
+                    }
+                } finally { $reader.Dispose() }
+            }
+        }
+    } finally { $zip.Dispose() }
+} else {
+    $video = Get-Item -LiteralPath $LocalMp4
+    if ($video.Extension -ine '.mp4' -or $video.FullName.StartsWith('\\')) { throw 'Selecione um MP4 local' }
+}
 $root = Split-Path $PSScriptRoot
 $program = if ($Arena) { 'spout-probe.exe' } else { 'capture-probe.exe' }
 $probe = Get-Item -LiteralPath "$root/out/$program"
@@ -10,6 +39,12 @@ $work = New-Item -ItemType Directory -Path "$root/out/probe-$([guid]::NewGuid())
 $ppt = New-Object -ComObject PowerPoint.Application
 $path = Join-Path $work.FullName "$($work.Name).pptx"
 try {
+    if ($Presentation) {
+        $path = $inputFile.FullName
+        foreach ($openDeck in $ppt.Presentations) {
+            if ($openDeck.FullName -eq $path) { throw 'Feche este arquivo no PowerPoint antes do teste' }
+        }
+    } else {
     $fixture = $ppt.Presentations.Add(0)
     try {
         $slide = $fixture.Slides.Add(1,12)
@@ -31,7 +66,12 @@ try {
         $null = $fixture.Slides.Add(3,12)
         $fixture.SaveAs($path,24)
     } finally { $fixture.Close() }
-    $deck = $ppt.Presentations.Open($path,-1,0,0)
+    }
+    $previousSecurity = $ppt.AutomationSecurity
+    try {
+        $ppt.AutomationSecurity = 3 # msoAutomationSecurityForceDisable
+        $deck = $ppt.Presentations.Open($path,-1,0,0)
+    } finally { $ppt.AutomationSecurity = $previousSecurity }
     try {
         $settings = $deck.SlideShowSettings
         $settings.ShowType = 2
@@ -39,10 +79,16 @@ try {
         try {
             $hwnd = $show.HWND
             if (!$hwnd) {
-                # Only the generated deck has this fresh GUID in its window title.
-                $windows = @(Get-Process POWERPNT | Where-Object { $_.MainWindowTitle.Contains($work.Name) })
+                $name = [IO.Path]::GetFileNameWithoutExtension($path)
+                $windows = @(Get-Process POWERPNT | Where-Object { $_.MainWindowTitle.Contains($name) })
                 if ($windows.Count -ne 1) { throw 'Janela do ensaio nao identificada com exclusividade' }
                 $hwnd = $windows[0].MainWindowHandle.ToInt64()
+            }
+            if ($Presentation) {
+                Add-Type -AssemblyName System.Windows.Forms
+                $bounds = [Windows.Forms.SystemInformation]::VirtualScreen
+                $originalLeft = $show.Left
+                $show.Left = (2 * [Math]::Max(1,$bounds.Right)) + 1024
             }
             $process = Start-Process $probe.FullName -ArgumentList $hwnd -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
             if ($Arena) {
@@ -54,6 +100,21 @@ try {
                     Start-Sleep -Milliseconds 200
                 }
                 Write-Host 'Arena > Sources > Spout Servers > Presentation Source Test. Arraste para um clip vazio.'
+                if ($Presentation) {
+                    $total = $deck.Slides.Count
+                    while (!$process.HasExited) {
+                        $command = Read-Host "Slide $($show.View.Slide.SlideIndex)/$total. Numero = ir ao slide, Enter = avancar etapa, P = voltar etapa, Q = fechar"
+                        if ($null -eq $command -or $command -eq 'q') { return }
+                        if ($command -eq '') { $show.View.Next(); continue }
+                        if ($command -eq 'p') { $show.View.Previous(); continue }
+                        $target = 0
+                        if ([int]::TryParse($command,[ref]$target) -and $target -ge 1 -and $target -le $total) {
+                            $show.View.GotoSlide($target)
+                            "$target,$($show.View.Slide.SlideIndex)" | Add-Content "$work/navigation.csv"
+                        }
+                    }
+                    throw 'Emissor encerrado'
+                }
                 if ($WaitForClip) {
                     $null = Read-Host 'Com o titulo visivel no clip, pressione Enter aqui e volte ao Arena'
                     if ($process.HasExited) { throw 'Emissor encerrado antes de iniciar o teste' }
@@ -81,6 +142,7 @@ try {
                 if ($process.ExitCode) { throw "Captura falhou. Consulte $work/error.log" }
             }
         } finally {
+            if ($null -ne $originalLeft) { try { $show.Left = $originalLeft } catch { Write-Warning $_ } }
             try { $show.View.Exit() } catch { Write-Warning $_ }
             if ($Arena -and $process -and !$process.WaitForExit(3000)) { $process.Kill() }
         }
