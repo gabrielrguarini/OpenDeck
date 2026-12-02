@@ -1,0 +1,21 @@
+# Presentation Source
+
+Experimento Windows x64 para o Resolume Arena. O primeiro ensaio usa a Source Gradients do SDK oficial e um executável independente que captura a janela de apresentação do PowerPoint.
+
+## Reproduzir a etapa 0
+
+Use o Developer PowerShell x64 do Visual Studio com MSVC v143 e Windows SDK 10.0.22621 ou posterior. Execute na raiz do repositório.
+
+```powershell
+.\scripts\build-gradient.ps1
+New-Item -Force -ItemType Directory out
+cl /nologo /EHsc /std:c++17 engine/capture-probe.cpp /Foout/capture-probe.obj /Feout/capture-probe.exe /link windowsapp.lib d3d11.lib user32.lib
+ffmpeg -n -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequency=440 -t 8 -c:v libx264 -pix_fmt yuv420p -c:a aac out/movimento.mp4
+powershell -STA -File scripts/probe-powerpoint.ps1 out/movimento.mp4
+```
+
+FFmpeg serve apenas para gerar a mídia sintética do ensaio. Também é possível fornecer um MP4 H.264/AAC próprio. O script cria uma apresentação nova com três avanços por clique, dois efeitos temporizados e um slide de vídeo. Execute em sessão de teste de desktop, pois o slideshow pode assumir o foco e o som sai pelo dispositivo padrão do Windows.
+
+O diretório de cada execução em `out/probe-*` contém a apresentação, amostras PPM, sequência de slides e índices de clique, horário e janela em primeiro plano. Confira visualmente as imagens antes e depois de cada avanço e durante o vídeo. A contagem de amostras inclui imagens repetidas. A amostragem diagnóstica de 4 Hz e a cópia para CPU servem para inspeção de conteúdo.
+
+Para testar Gradients, use uma pasta de plugins de teste configurada nas preferências do Arena e carregue a DLL de `out/gradient`. Registre a versão, o nome exibido em Sources e o resultado de adicionar e duplicar clips.
