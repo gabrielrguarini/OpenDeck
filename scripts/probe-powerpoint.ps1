@@ -1,10 +1,11 @@
-param([Parameter(Mandatory)][string]$LocalMp4)
+param([Parameter(Mandatory)][string]$LocalMp4, [switch]$Arena)
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Execute com powershell -STA' }
 $video = Get-Item -LiteralPath $LocalMp4
 if ($video.Extension -ine '.mp4' -or $video.FullName.StartsWith('\\')) { throw 'Selecione um MP4 local' }
 $root = Split-Path $PSScriptRoot
-$probe = Get-Item -LiteralPath "$root/out/capture-probe.exe"
+$program = if ($Arena) { 'spout-probe.exe' } else { 'capture-probe.exe' }
+$probe = Get-Item -LiteralPath "$root/out/$program"
 $work = New-Item -ItemType Directory -Path "$root/out/probe-$([guid]::NewGuid())"
 $ppt = New-Object -ComObject PowerPoint.Application
 $path = Join-Path $work.FullName "$($work.Name).pptx"
@@ -12,6 +13,10 @@ try {
     $fixture = $ppt.Presentations.Add(0)
     try {
         $slide = $fixture.Slides.Add(1,12)
+        if ($Arena) {
+            $title = $slide.Shapes.AddTextbox(1,60,8,600,42)
+            $title.TextFrame.TextRange.Text = 'Presentation Source - teste no Arena'
+        }
         foreach ($i in 1..5) {
             $shape = $slide.Shapes.AddTextbox(1,60,(50*$i),450,45)
             $shape.TextFrame.TextRange.Text = "Etapa $i"
@@ -40,6 +45,17 @@ try {
                 $hwnd = $windows[0].MainWindowHandle.ToInt64()
             }
             $process = Start-Process $probe.FullName -ArgumentList $hwnd -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
+            if ($Arena) {
+                $deadline = [DateTime]::UtcNow.AddSeconds(15)
+                while (!(Select-String -LiteralPath "$work/frames.csv" -SimpleMatch 'Spout sender ready' -Quiet)) {
+                    if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) {
+                        throw "O emissor Spout nao publicou a primeira textura. Consulte $work/error.log"
+                    }
+                    Start-Sleep -Milliseconds 200
+                }
+                Write-Host 'Arena > Sources > Spout Servers > Presentation Source Test. Arraste para um clip vazio. O ensaio comeca em 45 segundos.'
+                Start-Sleep -Seconds 45
+            }
             foreach ($step in 1..3) {
                 Start-Sleep -Seconds 2
                 $show.View.Next()
@@ -54,9 +70,16 @@ try {
             Start-Sleep -Seconds 4
             "play_position_ms=$($player.CurrentPosition)" | Add-Content "$work/media.txt"
             $show.View.GotoSlide(3)
-            if (!$process.WaitForExit(10000)) { $process.Kill(); throw 'Timeout de captura' }
-            if ($process.ExitCode) { throw "Captura falhou. Consulte $work/error.log" }
-        } finally { try { $show.View.Exit() } catch { Write-Warning $_ } }
+            if ($Arena) {
+                if ($process.HasExited) { throw "Emissor encerrou antes do fim. Codigo $($process.ExitCode)" }
+            } else {
+                if (!$process.WaitForExit(10000)) { $process.Kill(); throw 'Timeout de captura' }
+                if ($process.ExitCode) { throw "Captura falhou. Consulte $work/error.log" }
+            }
+        } finally {
+            try { $show.View.Exit() } catch { Write-Warning $_ }
+            if ($Arena -and $process -and !$process.WaitForExit(3000)) { $process.Kill() }
+        }
     } finally { try { $deck.Close() } catch { Write-Warning $_ } }
 } finally {
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt)

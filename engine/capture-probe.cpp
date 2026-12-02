@@ -10,6 +10,9 @@
 #include <fstream>
 #include <iostream>
 #include <thread>
+#ifdef PRESENTATION_SPOUT
+#include "SpoutDX.h"
+#endif
 
 using namespace winrt;
 using namespace winrt::Windows::Graphics::Capture;
@@ -34,17 +37,32 @@ int wmain(int argc, wchar_t** argv) try {
         wrapper.as<Direct3D11::IDirect3DDevice>(), DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size());
     auto session = pool.CreateCaptureSession(item);
     session.StartCapture();
+#ifdef PRESENTATION_SPOUT
+    spoutDX sender;
+    if (!sender.OpenDirectX11(device.get()) || !sender.SetSenderName("Presentation Source Test")) return 6;
+#endif
     using clock = std::chrono::steady_clock;
     auto start = clock::now();
     unsigned samples = 0;
     std::cout << "sample,elapsed_ms,foreground_hwnd\n";
+#ifdef PRESENTATION_SPOUT
+    // The PowerPoint script owns the slideshow window and closes it after the test.
+    while (IsWindow(hwnd) && clock::now() - start < std::chrono::minutes(4)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+#else
     while (clock::now() - start < std::chrono::seconds(20)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
+#endif
         auto frame = pool.TryGetNextFrame();
         if (!frame) continue;
         auto access = frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>();
         com_ptr<ID3D11Texture2D> texture;
         check_hresult(access->GetInterface(IID_PPV_ARGS(texture.put())));
+#ifdef PRESENTATION_SPOUT
+        if (!sender.SendTexture(texture.get())) return 7;
+        ++samples;
+        if (samples == 1) std::cout << "Spout sender ready" << std::endl;
+#else
         D3D11_TEXTURE2D_DESC desc{};
         texture->GetDesc(&desc);
         desc.Usage = D3D11_USAGE_STAGING;
@@ -70,6 +88,7 @@ int wmain(int argc, wchar_t** argv) try {
         if (!out) return 4;
         std::cout << samples++ << "," << std::chrono::duration_cast<std::chrono::milliseconds>(
             clock::now()-start).count() << "," << GetForegroundWindow() << std::endl;
+#endif
     }
     return samples ? 0 : 5;
 } catch (const hresult_error& e) {

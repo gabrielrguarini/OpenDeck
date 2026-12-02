@@ -8,4 +8,4 @@ O BTX 6.3.0 instalado contém a DLL FFGL, scripts e mutool. O render_pptx.ps1 ex
 
 No teste manual, o operador viu a animação e o vídeo em movimento e ouviu o áudio no PowerPoint. Também confirmou que o Arena abriu e exibiu o gradiente da DLL de exemplo.
 
-O próximo ensaio deve publicar a captura por Spout e comparar a imagem recebida com o slideshow, mantendo o Arena em primeiro plano. Ainda é preciso verificar se o áudio cessa ao sair do slide de vídeo. A etapa 0 permanece aberta.
+O ensaio `out/probe-d163007c-7ffb-42f5-a9ad-455d90feaabd` executou o emissor x64. SpoutDX confirmou o primeiro envio da textura WGC. Os índices de clique foram 1, 2 e 3 e a posição do vídeo avançou de 3159 a 7203 ms. O script terminou com código zero. Resta verificar a imagem recebida no clip com o Arena em primeiro plano e se o som cessa no último slide. A etapa 0 permanece aberta.
