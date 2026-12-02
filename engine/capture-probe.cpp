@@ -11,6 +11,7 @@
 #include <iostream>
 #include <thread>
 #ifdef PRESENTATION_SPOUT
+#include <dxgi1_6.h>
 #include "SpoutDX.h"
 #endif
 
@@ -28,7 +29,17 @@ int wmain(int argc, wchar_t** argv) try {
     check_hresult(factory->CreateForWindow(hwnd, guid_of<GraphicsCaptureItem>(), put_abi(item)));
     com_ptr<ID3D11Device> device;
     com_ptr<ID3D11DeviceContext> context;
-    check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+    com_ptr<IDXGIAdapter1> adapter;
+#ifdef PRESENTATION_SPOUT
+    com_ptr<IDXGIFactory6> adapters;
+    check_hresult(CreateDXGIFactory1(IID_PPV_ARGS(adapters.put())));
+    check_hresult(adapters->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+        IID_PPV_ARGS(adapter.put())));
+    DXGI_ADAPTER_DESC1 selected{};
+    check_hresult(adapter->GetDesc1(&selected));
+    std::wcerr << L"Spout GPU: " << selected.Description << std::endl;
+#endif
+    check_hresult(D3D11CreateDevice(adapter.get(), adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
         D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
         device.put(), nullptr, context.put()));
     com_ptr<::IInspectable> wrapper;
@@ -47,7 +58,7 @@ int wmain(int argc, wchar_t** argv) try {
     std::cout << "sample,elapsed_ms,foreground_hwnd\n";
 #ifdef PRESENTATION_SPOUT
     // The PowerPoint script owns the slideshow window and closes it after the test.
-    while (IsWindow(hwnd) && clock::now() - start < std::chrono::minutes(4)) {
+    while (IsWindow(hwnd)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
 #else
     while (clock::now() - start < std::chrono::seconds(20)) {
