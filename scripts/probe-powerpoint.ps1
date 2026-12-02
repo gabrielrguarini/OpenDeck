@@ -7,7 +7,7 @@ $root = Split-Path $PSScriptRoot
 $probe = Get-Item -LiteralPath "$root/out/capture-probe.exe"
 $work = New-Item -ItemType Directory -Path "$root/out/probe-$([guid]::NewGuid())"
 $ppt = New-Object -ComObject PowerPoint.Application
-$path = Join-Path $work.FullName 'Movimento.pptx'
+$path = Join-Path $work.FullName "$($work.Name).pptx"
 try {
     $fixture = $ppt.Presentations.Add(0)
     try {
@@ -21,7 +21,8 @@ try {
         }
         $movieSlide = $fixture.Slides.Add(2,12)
         $movie = $movieSlide.Shapes.AddMediaObject2($video.FullName,0,-1,10,10,600,340)
-        $movie.AnimationSettings.PlaySettings.PlayOnEntry = -1
+        # msoAnimEffectMediaPlay, msoAnimTriggerWithPrevious at slide entry.
+        $null = $movieSlide.TimeLine.MainSequence.AddEffect($movie,83,0,2)
         $null = $fixture.Slides.Add(3,12)
         $fixture.SaveAs($path,24)
     } finally { $fixture.Close() }
@@ -31,7 +32,14 @@ try {
         $settings.ShowType = 2
         $show = $settings.Run()
         try {
-            $process = Start-Process $probe.FullName -ArgumentList $show.HWND -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
+            $hwnd = $show.HWND
+            if (!$hwnd) {
+                # Only the generated deck has this fresh GUID in its window title.
+                $windows = @(Get-Process POWERPNT | Where-Object { $_.MainWindowTitle.Contains($work.Name) })
+                if ($windows.Count -ne 1) { throw 'Janela do ensaio nao identificada com exclusividade' }
+                $hwnd = $windows[0].MainWindowHandle.ToInt64()
+            }
+            $process = Start-Process $probe.FullName -ArgumentList $hwnd -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
             foreach ($step in 1..3) {
                 Start-Sleep -Seconds 2
                 $show.View.Next()
@@ -39,12 +47,17 @@ try {
             }
             Start-Sleep -Seconds 4
             $show.View.GotoSlide(2)
-            Start-Sleep -Seconds 6
+            Start-Sleep -Seconds 2
+            $player = $show.View.Player($show.View.Slide.Shapes.Item(1).Id)
+            "auto_position_ms=$($player.CurrentPosition)" | Set-Content "$work/media.txt"
+            if ($player.CurrentPosition -eq 0) { $player.Play() }
+            Start-Sleep -Seconds 4
+            "play_position_ms=$($player.CurrentPosition)" | Add-Content "$work/media.txt"
             $show.View.GotoSlide(3)
             if (!$process.WaitForExit(10000)) { $process.Kill(); throw 'Timeout de captura' }
             if ($process.ExitCode) { throw "Captura falhou. Consulte $work/error.log" }
-        } finally { $show.View.Exit() }
-    } finally { $deck.Close() }
+        } finally { try { $show.View.Exit() } catch { Write-Warning $_ } }
+    } finally { try { $deck.Close() } catch { Write-Warning $_ } }
 } finally {
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt)
     Write-Output $work.FullName

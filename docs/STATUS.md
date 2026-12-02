@@ -1,5 +1,9 @@
 # Estado da implementação
 
-Etapa 0 em andamento. Neste computador foram encontrados Arena 7.21.3, PowerPoint 16.0.20625.20142, MSBuild 17.14 e headers do Windows SDK 22621 e 26100. A revisão do FFGL foi obtida e conferida com git rev-parse. O MSBuild alcançou o projeto Gradient.vcxproj e retornou MSB8020 para PlatformToolset=v143. A busca nas instalações do Visual Studio não encontrou cl.exe. A análise sintática PowerShell do ensaio de automação passou.
+Etapa 0 em andamento. Ambiente Windows com Arena 7.21.3, PowerPoint 16.0.20625.20142 e MSVC v143 14.44.35207. A instalação do componente x64/x86 nas Build Tools 2022 resolveu o MSB8020. Gradients Release x64 e capture-probe.exe compilaram. O linker do exemplo oficial emitiu LNK4098 e LNK4099.
 
-Próxima tarefa: disponibilizar o componente de compilação MSVC x64, compilar os dois alvos e executar o ensaio interativo. A DLL, as amostras de captura e a reprodução de áudio ainda não foram verificadas. O emissor Spout de teste, Morph e o ensaio com dois documentos continuam pendentes. A integração de produção depende do resultado da captura com o Arena em primeiro plano.
+No ensaio local `out/probe-74cfd56a-2e18-46ee-b794-f9d3bff2c2f0`, a captura gerou 55 amostras em 20 segundos. Cada Next avançou um clique (1, 2 e 3) mantendo o slide 1. No slide 2, o Player registrou 3139 ms e depois 7188 ms sem comando Play. O arquivo sintético usa o efeito MediaPlay na sequência principal. No ensaio anterior, apenas PlayOnEntry deixou a posição em zero até o comando explícito. Após encerrar o slideshow, a tentativa de fechar a apresentação oculta produziu aviso de objeto já encerrado.
+
+O BTX 6.3.0 instalado contém a DLL FFGL, scripts e mutool. O render_pptx.ps1 exporta cada slide para um PNG. Isso explica a reprodução estática observada pelo operador. Os fontes C++ da DLL não apareceram no diretório instalado. O BTX serve de referência para seleção de arquivo e navegação.
+
+Próximos ensaios: Gradients em clip, captura em segundo plano com Arena mantendo foco, publicação Spout, confirmação de áudio e comparação visual com Office. O gate da etapa 0 permanece aberto.
