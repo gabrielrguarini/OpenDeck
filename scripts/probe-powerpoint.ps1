@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$LocalMp4, [switch]$Arena)
+param([Parameter(Mandatory)][string]$LocalMp4, [switch]$Arena, [switch]$WaitForClip)
 $ErrorActionPreference = 'Stop'
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Execute com powershell -STA' }
 $video = Get-Item -LiteralPath $LocalMp4
@@ -53,8 +53,12 @@ try {
                     }
                     Start-Sleep -Milliseconds 200
                 }
-                Write-Host 'Arena > Sources > Spout Servers > Presentation Source Test. Arraste para um clip vazio. O ensaio comeca em 45 segundos.'
-                Start-Sleep -Seconds 45
+                Write-Host 'Arena > Sources > Spout Servers > Presentation Source Test. Arraste para um clip vazio.'
+                if ($WaitForClip) {
+                    $null = Read-Host 'Com o titulo visivel no clip, pressione Enter aqui e volte ao Arena'
+                    if ($process.HasExited) { throw 'Emissor encerrado antes de iniciar o teste' }
+                    Start-Sleep -Seconds 3
+                } else { Start-Sleep -Seconds 45 }
             }
             foreach ($step in 1..3) {
                 Start-Sleep -Seconds 2

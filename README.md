@@ -6,7 +6,7 @@ Experimento Windows x64 para o Resolume Arena. O primeiro ensaio usa a Source Gr
 
 ### Ver os slides de teste no Arena por Spout
 
-Abra o Arena e dê duplo clique em **Testar no Arena.cmd**. Em **Sources**, procure **Presentation Source Test** na seção Spout, arraste para um clip vazio e ative o clip. O título aparece primeiro. Após 45 segundos, a apresentação avança os efeitos e reproduz o vídeo. Mantenha o Arena em primeiro plano e observe se a imagem continua mudando e se o som para no último slide. O áudio sai pelo PowerPoint. O emissor termina junto com o ensaio. Execute o mesmo arquivo para repetir.
+Abra o Arena e dê duplo clique em **Testar no Arena.cmd**. Em **Sources**, procure **Presentation Source Test** na seção Spout, arraste para um clip vazio e ative o clip. O título aparece primeiro. O emissor aguarda enquanto você conecta o clip. Quando o título aparecer, pressione Enter na janela do teste e volte ao Arena para acompanhar os efeitos e o vídeo. Mantenha o Arena em primeiro plano e observe se a imagem continua mudando e se o som para no último slide. O áudio sai pelo PowerPoint. O emissor termina junto com o ensaio. Execute o mesmo arquivo para repetir.
 
 O ensaio usa o PPTX sintético criado pelo script. O seletor de documentos dentro do clip pertence à integração FFGL posterior. Para recompilar o emissor, execute `scripts\build-spout.cmd` na raiz. O script verifica a revisão do Spout2 e usa o MSVC x64 e o Windows SDK instalados.
 
