@@ -150,6 +150,17 @@ public static extern bool IsWindow(System.IntPtr hwnd);
         $settings = $deck.SlideShowSettings
         $settings.ShowType = if ($ControlId) { 1 } else { 2 }
         $show = $settings.Run()
+        $lastSlide = [int]$deck.Slides.Count
+        function Invoke-PresentationNext {
+            $slideIndex = [int]$show.View.Slide.SlideIndex
+            $clickIndex = [int]$show.View.GetClickIndex()
+            $clickCount = [int]$show.View.GetClickCount()
+            if ($clickIndex -lt 0) { $clickIndex = 0 }
+            if ($slideIndex -ge $lastSlide -and $clickIndex -ge $clickCount) { return $false }
+            $show.View.Next()
+            return $true
+        }
+        if ($show.View.CurrentShowPosition -eq 1 -and $show.View.GetClickCount() -gt 0) { $show.View.Next() }
         try {
             $hwnd = $show.HWND
             if (!$hwnd) {
@@ -183,7 +194,11 @@ public static extern bool IsWindow(System.IntPtr hwnd);
                     switch ([Threading.WaitHandle]::WaitAny($events,200)) {
                         0 { return }
                         1 { $show.View.Previous(); "previous,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv" }
-                        2 { $show.View.Next(); "next,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv" }
+                        2 {
+                            $result = Invoke-PresentationNext
+                            $state = if ($result) { 'next' } else { 'end' }
+                            "$state,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv"
+                        }
                         3 {
                             $target = $pageView.ReadInt32(0)
                             if ($target -ge 1 -and $target -le $deck.Slides.Count) { $show.View.GotoSlide($target) }
@@ -206,7 +221,7 @@ public static extern bool IsWindow(System.IntPtr hwnd);
                     while (!$process.HasExited) {
                         $command = Read-Host "Slide $($show.View.Slide.SlideIndex)/$total. Numero = ir ao slide, Enter = avancar etapa, P = voltar etapa, Q = fechar"
                         if ($null -eq $command -or $command -eq 'q') { return }
-                        if ($command -eq '') { $show.View.Next(); continue }
+                        if ($command -eq '') { $null = Invoke-PresentationNext; continue }
                         if ($command -eq 'p') { $show.View.Previous(); continue }
                         $target = 0
                         if ([int]::TryParse($command,[ref]$target) -and $target -ge 1 -and $target -le $total) {
@@ -244,10 +259,15 @@ public static extern bool IsWindow(System.IntPtr hwnd);
             }
         } finally {
             try { $show.View.Exit() } catch { Write-Warning $_ }
+            if ($show) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($show); $show=$null }
             if ($null -ne $style -and [Presentation.Window]::IsWindow($hw)) { [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr]$style) }
             if ($Arena -and $process -and !$process.WaitForExit(3000)) { $process.Kill() }
         }
-    } finally { try { $deck.Close() } catch { Write-Warning $_ } }
+    } finally {
+        if ($deck) { try { $deck.Saved = $true } catch {} }
+        try { $deck.Close() } catch { Write-Warning $_ }
+        if ($deck) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($deck); $deck=$null }
+    }
 } catch {
     if ($ControlId) {
         $_ | Out-String | Set-Content -LiteralPath "$work/session-error.txt"

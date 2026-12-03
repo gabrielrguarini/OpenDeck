@@ -40,12 +40,24 @@ void main(){
 })";
 
 struct Session {
-    HANDLE stop{},prev{},next{},go{},pageMap{},process{};
+    HANDLE stop{},prev{},next{},go{},pageMap{},process{},job{};
     LONG* pageNumber{};
     std::wstring name;
     ~Session() {
         if (stop) SetEvent(stop);
-        if (process) { WaitForSingleObject(process,5000); CloseHandle(process); }
+        if (process && WaitForSingleObject(process,5000)==WAIT_TIMEOUT) {
+            if (job) TerminateJobObject(job,ERROR_OPERATION_ABORTED);
+            else TerminateProcess(process,ERROR_OPERATION_ABORTED);
+            WaitForSingleObject(process,5000);
+        }
+        if (job) {
+            if (WaitForSingleObject(job,0)==WAIT_TIMEOUT) {
+                TerminateJobObject(job,ERROR_OPERATION_ABORTED);
+                WaitForSingleObject(job,5000);
+            }
+            CloseHandle(job);
+        }
+        if (process) CloseHandle(process);
         if (pageNumber) UnmapViewOfFile(pageNumber);
         for (auto h : {stop,prev,next,go,pageMap}) if (h) CloseHandle(h);
     }
@@ -76,9 +88,32 @@ struct Session {
                 L" -Presentation \""+path.wstring()+L"\"";
         } else return false;
         auto cmd=L"\""+exe.wstring()+L"\""+args;
+        job=CreateJobObjectW(nullptr,nullptr);
+        if (job) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+            limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if (!SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limits,sizeof(limits))) {
+                CloseHandle(job);
+                job=nullptr;
+            }
+        }
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) {
+        if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW|CREATE_SUSPENDED,nullptr,nullptr,&si,&pi)) {
+            if (job) { CloseHandle(job); job=nullptr; }
+            return false;
+        }
+        if (job && !AssignProcessToJobObject(job,pi.hProcess)) {
+            CloseHandle(job);
+            job=nullptr;
+        }
+        if (ResumeThread(pi.hThread)==DWORD(-1)) {
+            if (job) TerminateJobObject(job,ERROR_OPERATION_ABORTED);
+            else TerminateProcess(pi.hProcess,ERROR_OPERATION_ABORTED);
+            WaitForSingleObject(pi.hProcess,5000);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            if (job) { WaitForSingleObject(job,5000); CloseHandle(job); job=nullptr; }
             return false;
         }
         CloseHandle(pi.hThread);
