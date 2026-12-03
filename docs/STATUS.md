@@ -2,9 +2,9 @@
 
 ## Presentation Source v3
 
-A build x64 da v3 foi atualizada em 3 de dezembro de 2026 e instalada em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. O ID FFGL é GPs9 e o auxiliar é `spout-source-v3.exe`. O processo atual do Arena ainda carregou a DLL antiga da pasta `Presentation`; reinicie o Arena para carregar esta v3.
+A build x64 atual compilou em 3 de dezembro de 2026; o pacote instalado em `Documents/Resolume Arena/Extra Effects/Presentation Source v3` ainda é a build anterior. A pasta antiga `Extra Effects/Presentation` também está instalada, causando duas Sources. O Arena está aberto, então a instalação nova e a remoção da pasta antiga aguardam o fechamento do aplicativo. O ID FFGL da v3 é GPs9 e o auxiliar é `spout-source-v3.exe`.
 
-No host FFGL da RTX 4060, o indicador de carregamento apareceu no primeiro quadro e o primeiro slide surgiu automaticamente após 43 amostras de 100 ms (~4,3 s), sem Play. O vídeo sintético mudou em 17 quadros; o log registrou os três avanços de animação e a chegada ao slide 2. Uma sessão que ficou aberta foi inspecionada após três avanços: `screenClass` e `PPTFrameClass` estavam com alpha 0, `toolwindow=true` e `appwindow=false`. A ativação COM agora tenta novamente por até 15 s após uma falha RPC transitória observada. O cursor está desativado na captura WGC; ainda falta conferir visualmente o cursor e os controles no Arena real.
+No host FFGL da RTX 4060, o indicador apareceu no primeiro quadro, a primeira etapa por clique começou automaticamente e o primeiro slide ficou visível em ~5,1 s. O vídeo sintético mudou em 17 quadros. O Next extra no último slide registrou `end` sem fechar o slideshow nem abrir pedido de salvamento. Ao remover a Source, o ensaio não deixou PowerPoint nem emissor Spout em execução. Uma sessão aberta foi inspecionada após três avanços: `screenClass` e `PPTFrameClass` tinham alpha 0, `toolwindow=true` e `appwindow=false`. A ativação COM repete por até 15 s após erro RPC transitório. Ainda falta conferir cursor e animações do arquivo real no Arena.
 
 ## Build instalada para teste no clip
 
