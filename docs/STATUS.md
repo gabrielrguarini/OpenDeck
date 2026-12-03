@@ -2,15 +2,15 @@
 
 ## Presentation Source v3
 
-A build x64 da v3 compilou e foi instalada em `Documents/Resolume Arena/Extra Effects/Presentation Source v3` em 3 de dezembro de 2026. Os seis arquivos instalados conferem por SHA-256 com a build. O ID FFGL é GPs9 e o auxiliar é `spout-source-v3.exe`. Falta reiniciar o Arena e validar a abertura, o cursor e a navegação no clip real.
+A build x64 da v3 foi atualizada em 3 de dezembro de 2026 e instalada em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. O ID FFGL é GPs9 e o auxiliar é `spout-source-v3.exe`. O processo atual do Arena ainda carregou a DLL antiga da pasta `Presentation`; reinicie o Arena para carregar esta v3.
 
-O ensaio COM de tela cheia foi cancelado antes de criar ou alterar janelas porque já havia uma janela principal do PowerPoint aberta. O Office reutiliza essa instância; ocultá-la esconderia o documento do usuário. A v3 preserva essa janela e só usa `/EMBEDDING`/`Visible = false` quando inicia o próprio processo. Portanto, a abertura sem janela e sem item na barra de tarefas ainda precisa ser validada depois de fechar o PowerPoint.
+No host FFGL da RTX 4060, o indicador de carregamento apareceu no primeiro quadro e o primeiro slide surgiu automaticamente após 43 amostras de 100 ms (~4,3 s), sem Play. O vídeo sintético mudou em 17 quadros; o log registrou os três avanços de animação e a chegada ao slide 2. Uma sessão que ficou aberta foi inspecionada após três avanços: `screenClass` e `PPTFrameClass` estavam com alpha 0, `toolwindow=true` e `appwindow=false`. A ativação COM agora tenta novamente por até 15 s após uma falha RPC transitória observada. O cursor está desativado na captura WGC; ainda falta conferir visualmente o cursor e os controles no Arena real.
 
 ## Build instalada para teste no clip
 
 A Source **Presentation** foi instalada em `Documents/Resolume Arena/Extra Effects/Presentation`. Os seis arquivos instalados foram conferidos por SHA-256 contra a build. Em um host de teste FFGL na RTX 4060, a DLL anunciou sete parâmetros. O PDF de duas páginas passou pela sequência 1 → 2 → 1 e pelo salto direto à página 2. Com a janela do slideshow transparente, o teste final recebeu 11, 10 e 12 imagens distintas nas três animações e 17 no vídeo. A aparência do menu no Arena após reiniciar e a ausência de uma janela perceptível na abertura ainda precisam de confirmação no host real.
 
-Na v3, selecionar um arquivo inicia a sessão automaticamente, o receptor aplica fit ao aspect ratio e o capturador desativa a inclusão do cursor via Windows Graphics Capture. Confirmação dessas mudanças no clip real pendente.
+Na v3, selecionar um arquivo inicia a sessão automaticamente, o receptor aplica fit ao aspect ratio e o capturador desativa a inclusão do cursor via Windows Graphics Capture. O indicador substitui o quadro escuro enquanto o Office abre. A confirmação visual final do cursor no clip real continua pendente.
 
 ## Histórico dos ensaios
 
