@@ -17,6 +17,7 @@ if not exist out\spout-obj mkdir out\spout-obj
 set "dx=%sdk%\SPOUTSDK\SpoutDirectX\SpoutDX"
 set "gl=%sdk%\SPOUTSDK\SpoutGL"
 set "binary=out\spout-probe.exe"
-if "%~1"=="source" set "binary=out\source\spout-probe.exe"
+if "%~1"=="source" set "binary=out\spout-source-build-v3.exe"
 cl /nologo /EHsc /std:c++17 /O2 /DSPOUT_BUILD_STATIC /DPRESENTATION_SPOUT /I"%dx%" /I"%gl%" /Foout\spout-obj\ /Fe"%binary%" engine\capture-probe.cpp "%dx%\SpoutDX.cpp" "%gl%\SpoutCopy.cpp" "%gl%\SpoutDirectX.cpp" "%gl%\SpoutFrameCount.cpp" "%gl%\SpoutSenderNames.cpp" "%gl%\SpoutSharedMemory.cpp" "%gl%\SpoutUtils.cpp" /link /MANIFEST:EMBED windowsapp.lib d3d11.lib dxgi.lib user32.lib shell32.lib advapi32.lib winmm.lib gdi32.lib version.lib
+if errorlevel 1 exit /b %errorlevel%
 exit /b %errorlevel%

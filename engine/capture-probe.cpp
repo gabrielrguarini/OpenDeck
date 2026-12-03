@@ -111,6 +111,7 @@ int wmain(int argc, wchar_t** argv) try {
     auto pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
         wrapper.as<Direct3D11::IDirect3DDevice>(), DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, item.Size());
     auto session = pool.CreateCaptureSession(item);
+    session.IsCursorCaptureEnabled(false);
     session.StartCapture();
     using clock = std::chrono::steady_clock;
     auto start = clock::now();

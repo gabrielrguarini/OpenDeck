@@ -2,13 +2,13 @@
 
 ## Usar o menu do clip no Arena
 
-Na aba **Sources**, coloque **Presentation** em um clip vazio. Abra o painel do clip e escolha **File → Open…**. O mesmo seletor aceita PDF e PPTX locais.
+Na aba **Sources**, coloque **Presentation Source v3** em um clip vazio. Abra o painel do clip e escolha **File → Open…**. O mesmo seletor aceita PDF e PPTX locais.
 
 - **PDF** abre na primeira página. Use **Previous** e **Next** para navegar. O renderizador de PDF do Windows funciona sem iniciar o Office.
-- **PPTX** começa com **Play**. **Next** e **Previous** avançam ou voltam uma etapa do slideshow, incluindo animações por clique. O PowerPoint usa uma janela técnica transparente durante a reprodução. Pode haver uma aparição breve ao abrir. Feche outras apresentações antes deste ensaio. O som sai pelo dispositivo de áudio do Windows. Use **Stop** ao sair do clip para encerrar a sessão e o áudio.
+- **PPTX** inicia ao escolher o arquivo. **Next** e **Previous** avançam ou voltam uma etapa do slideshow, incluindo animações por clique. Se não houver outra sessão do PowerPoint aberta, o Arena inicia a sessão oculta e sem botão na barra de tarefas. Uma sessão que já estava aberta permanece intacta; feche-a para testar a abertura oculta. O cursor não é incluído na imagem capturada. O som sai pelo dispositivo de áudio do Windows. Use **Stop** ao sair do clip para encerrar a sessão e o áudio.
 - **Page / Slide** recebe o número da página ou slide a partir de 1. Pressione **Go** para saltar.
 
-Para compilar em Windows x64, execute `scripts\build-source.cmd`. Para instalação de teste, copie `PresentationSource.dll`, `spout-probe.exe`, `probe-powerpoint.ps1` e os três arquivos de licença de `out/source` para uma subpasta própria na pasta de plugins FFGL configurada no Arena. Reabra o Arena após salvar a composição. Os lançadores abaixo servem para os ensaios independentes.
+Para compilar em Windows x64, execute `scripts\build-source.cmd`. Para instalação de teste, copie `PresentationSource.dll`, `spout-source-v3.exe`, `probe-powerpoint.ps1` e os três arquivos de licença de `out/source` para uma subpasta própria na pasta de plugins FFGL configurada no Arena. Reabra o Arena após salvar a composição. Os lançadores abaixo servem para os ensaios independentes.
 
 Experimento Windows x64 para o Resolume Arena. O primeiro ensaio usa a Source Gradients do SDK oficial e um executável independente que captura a janela de apresentação do PowerPoint.
 

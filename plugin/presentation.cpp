@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <filesystem>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -23,7 +24,7 @@ uniform sampler2D frame; uniform float aspect; in vec2 uv; out vec4 color;
 void main(){
     vec2 size=vec2(textureSize(frame,0));
     float ratio=aspect*size.y/size.x;
-    vec2 t=(uv-.5)*vec2(max(1.,ratio),max(1.,1./ratio))+.5;
+    vec2 t=(uv-.5)*vec2(min(1.,1./ratio),min(1.,ratio))+.5;
     color=any(lessThan(t,vec2(0)))||any(greaterThan(t,vec2(1)))?vec4(0):texture(frame,t);
 })";
 
@@ -53,7 +54,7 @@ struct Session {
         std::filesystem::path exe;
         std::wstring args;
         if (!_wcsicmp(path.extension().c_str(),L".pdf")) {
-            exe=dir/L"spout-probe.exe";
+            exe=dir/L"spout-source-v3.exe";
             args=L" --pdf "+name+L" \""+path.wstring()+L"\"";
         } else if (!_wcsicmp(path.extension().c_str(),L".pptx")) {
             wchar_t system[MAX_PATH]{};
@@ -66,11 +67,14 @@ struct Session {
         auto cmd=L"\""+exe.wstring()+L"\""+args;
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) return false;
+        if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi)) {
+            return false;
+        }
         CloseHandle(pi.hThread);
         process=pi.hProcess;
         return true;
     }
+    bool finished() const { return process && WaitForSingleObject(process,0)==WAIT_OBJECT_0; }
 };
 
 class Presentation : public CFFGLPlugin {
@@ -92,7 +96,19 @@ class Presentation : public CFFGLPlugin {
         unsigned seen=0;
         std::unique_ptr<Session> current;
         for (;;) {
-            wake.wait(lock,[&]{return closing || seen!=generation;});
+            wake.wait_for(lock,std::chrono::milliseconds(100),[&]{return closing || seen!=generation;});
+            if (closing) return;
+            if (seen==generation) {
+                if (current && current->finished()) {
+                    previousEvent=nextEvent=nullptr;
+                    active=nullptr;
+                    sender.clear();
+                    lock.unlock();
+                    current.reset();
+                    lock.lock();
+                }
+                continue;
+            }
             previousEvent=nextEvent=nullptr;
             active=nullptr;
             sender.clear();
@@ -111,7 +127,8 @@ class Presentation : public CFFGLPlugin {
             if (closing) return;
             if (current && seen==generation) {
                 active=current.get();
-                sender.assign(current->name.begin(),current->name.end());
+                sender.reserve(current->name.size());
+                for (wchar_t ch : current->name) sender.push_back(static_cast<char>(ch));
                 previousEvent=current->prev;
                 nextEvent=current->next;
             }
@@ -140,7 +157,7 @@ public:
         std::string selected=value?value:"";
         if (file==selected) return FF_SUCCESS;
         file=selected;
-        playing=file.size()>=4 && !_stricmp(file.c_str()+file.size()-4,".pdf");
+        playing=!file.empty();
         sender.clear(); active=nullptr; previousEvent=nextEvent=nullptr; ++generation; wake.notify_one();
         return FF_SUCCESS;
     }
@@ -173,7 +190,7 @@ public:
             receiver=target.empty()?nullptr:openReceiver(target.c_str());
             connected=target;
         }
-        const GLfloat clear[4]{};
+        const GLfloat clear[4]{0.035f,0.045f,0.06f,1.0f};
         glClearBufferfv(GL_COLOR,0,clear);
         ffglex::ScopedSamplerActivation sampler(0);
         ffglex::Scoped2DTextureBinding binding(0);
@@ -194,6 +211,6 @@ public:
         return FF_SUCCESS;
     }
 };
-CFFGLPluginInfo info(PluginFactory<Presentation>,"GPs7","Presentation",2,1,0,1,FF_SOURCE,
+CFFGLPluginInfo info(PluginFactory<Presentation>,"GPs9","Presentation Source v3",2,1,0,1,FF_SOURCE,
     "Local PDF and PowerPoint slideshow","Presentation Source");
 }

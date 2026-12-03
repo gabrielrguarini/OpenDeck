@@ -22,6 +22,7 @@ if not exist out\source mkdir out\source
 cl /nologo /MP /MD /LD /O2 /EHsc /std:c++17 /DNOMINMAX /DGLEW_STATIC /DSPOUT_BUILD_STATIC /I"%ff%" /I"%glew%\include" /I"%gl%" /Foout\source-obj\ /Feout\source\PresentationSource.dll plugin\*.cpp "%ff%\ffgl\*.cpp" "%ff%\ffglex\*.cpp" "%gl%\*.cpp" /link /MANIFEST:EMBED /DEF:.deps\ffgl\build\windows\FFGLPlugins.def "%glew%\lib\Release\x64\glew32s.lib" opengl32.lib user32.lib shell32.lib advapi32.lib gdi32.lib winmm.lib d3d11.lib dxgi.lib version.lib || exit /b 1
 
 copy /y scripts\probe-powerpoint.ps1 out\source\ >nul || exit /b 1
+copy /y out\spout-source-build-v3.exe out\source\spout-source-v3.exe >nul || exit /b 1
 copy /y .deps\ffgl\LICENSE.md out\source\FFGL-LICENSE.txt >nul || exit /b 1
 copy /y "%glew%\LICENSE.txt" out\source\GLEW-LICENSE.txt >nul || exit /b 1
 copy /y .deps\spout2\LICENSE out\source\Spout-LICENSE.txt >nul || exit /b 1

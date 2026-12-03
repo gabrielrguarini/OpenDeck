@@ -35,20 +35,42 @@ if ($Presentation) {
 $root = Split-Path $PSScriptRoot
 $program = if ($Arena) { 'spout-probe.exe' } else { 'capture-probe.exe' }
 $output = "$root/out"
+$work = $null
 if ($ControlId) {
     if ($ControlId -notmatch '^Presentation-[0-9a-f-]+$') { throw 'Sessao invalida' }
-    $probe = Get-Item -LiteralPath "$PSScriptRoot/$program"
+    $probe = Get-Item -LiteralPath "$PSScriptRoot/spout-source-v3.exe"
     $output = [IO.Path]::GetTempPath()
-    $events = @('stop','prev','next','go') | ForEach-Object { [Threading.EventWaitHandle]::OpenExisting("$ControlId-$_") }
-    $pageMap = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$ControlId-page")
-    $pageView = $pageMap.CreateViewAccessor(0,4,[IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+    $work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())"
+    try {
+        $events = @('stop','prev','next','go') | ForEach-Object { [Threading.EventWaitHandle]::OpenExisting("$ControlId-$_") }
+        $pageMap = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$ControlId-page")
+        $pageView = $pageMap.CreateViewAccessor(0,4,[IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+    } catch { throw }
 } else { $probe = Get-Item -LiteralPath "$output/$program" }
-$work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())"
-$ppt = New-Object -ComObject PowerPoint.Application
+if (!$work) { $work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())" }
+$ppt = $null
+$deck = $null
+$show = $null
+$powerPointProcess = $null
+$ownsPowerPointProcess = $false
 $path = Join-Path $work.FullName "$($work.Name).pptx"
 try {
+    if ($ControlId) {
+        $existingPowerPoint = @(Get-Process POWERPNT -ErrorAction SilentlyContinue)
+        if (!$existingPowerPoint.Count) {
+            $clsid = 'HKEY_CLASSES_ROOT\CLSID\{91493441-5A91-11CF-8700-00AA0060263B}\LocalServer32'
+            $serverKey = Get-Item -LiteralPath "Registry::$clsid"
+            $serverCommand = $serverKey.GetValue('')
+            $serverMatch = [regex]::Match($serverCommand,'^\s*"?(.+?\.exe)"?(?:\s|$)',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
+            if (!$serverMatch.Success) { throw 'Não foi possível localizar o PowerPoint instalado' }
+            $powerPointProcess = Start-Process -FilePath $serverMatch.Groups[1].Value -ArgumentList '/EMBEDDING' -WindowStyle Hidden -PassThru
+            $ownsPowerPointProcess = $true
+            if ($powerPointProcess.HasExited) { throw 'O PowerPoint não iniciou em modo oculto' }
+        }
+    }
+    $ppt = New-Object -ComObject PowerPoint.Application
+    if ($ownsPowerPointProcess) { $ppt.Visible = 0 }
     if ($Presentation) {
-        if ($ControlId -and $ppt.Presentations.Count -gt 0) { throw 'Feche outras apresentacoes antes de iniciar esta sessao de teste' }
         $path = $inputFile.FullName
         foreach ($openDeck in $ppt.Presentations) {
             if ($openDeck.FullName -eq $path) { throw 'Feche este arquivo no PowerPoint antes do teste' }
@@ -83,7 +105,7 @@ try {
     } finally { $ppt.AutomationSecurity = $previousSecurity }
     try {
         $settings = $deck.SlideShowSettings
-        $settings.ShowType = 2
+        $settings.ShowType = if ($ControlId) { 1 } else { 2 }
         $show = $settings.Run()
         try {
             $hwnd = $show.HWND
@@ -93,15 +115,13 @@ try {
                 if ($windows.Count -ne 1) { throw 'Janela do ensaio nao identificada com exclusividade' }
                 $hwnd = $windows[0].MainWindowHandle.ToInt64()
             }
-            if ($Presentation) {
-                Add-Type -AssemblyName System.Windows.Forms
-                $bounds = [Windows.Forms.SystemInformation]::VirtualScreen
-                $originalLeft = $show.Left
-                $show.Left = (2 * [Math]::Max(1,$bounds.Right)) + 1024
-            }
             $arguments = @("$hwnd")
             if ($ControlId) {
                 Add-Type -Namespace Presentation -Name Window -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int count);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -110,14 +130,22 @@ public static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr valu
 public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetLayeredWindowAttributes(IntPtr hwnd,uint key,byte alpha,uint flags);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]
+ public static extern bool IsWindow(IntPtr hwnd);
 '@
                 $hw = [IntPtr]$hwnd
+                $className = New-Object Text.StringBuilder 256
+                [void][Presentation.Window]::GetClassName($hw,$className,256)
+                $windowPid = 0
+                [void][Presentation.Window]::GetWindowThreadProcessId($hw,[ref]$windowPid)
+                if (!$windowPid -or [string]$className -ne 'screenClass') { throw 'A janela do slideshow não foi identificada com segurança' }
+                if (!(Get-Process -Id $windowPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'POWERPNT')) { throw 'A janela do slideshow não pertence ao PowerPoint' }
                 $style = [Presentation.Window]::GetWindowLongPtr($hw,-20).ToInt64()
-                # Keep DWM composing the slideshow without intercepting clicks or showing a taskbar button.
-                $extended = 0x08000000 -bor 0x80000 -bor 0x80 -bor 0x20 # NOACTIVATE, LAYERED, TOOLWINDOW, TRANSPARENT
+                # Preserve DWM composition while removing activation, hit testing and the taskbar button.
+                $extended = 0x08000000 -bor 0x80000 -bor 0x80 -bor 0x20
                 [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr](($style -band (-bnot 0x40000)) -bor $extended))
                 if (![Presentation.Window]::SetLayeredWindowAttributes($hw,0,0,2)) { throw 'Falha ao tornar a janela transparente' }
-                if (![Presentation.Window]::SetWindowPos($hw,[IntPtr]1,$bounds.Left,$bounds.Top,1280,720,0x30)) { throw 'Falha ao posicionar janela tecnica' }
+                if (![Presentation.Window]::SetWindowPos($hw,[IntPtr]::Zero,0,0,0,0,0x37)) { throw 'Falha ao atualizar a janela técnica' }
                 $arguments += $ControlId
             }
             $process = Start-Process $probe.FullName -ArgumentList $arguments -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru
@@ -191,16 +219,21 @@ public static extern bool SetLayeredWindowAttributes(IntPtr hwnd,uint key,byte a
                 if ($process.ExitCode) { throw "Captura falhou. Consulte $work/error.log" }
             }
         } finally {
-            if ($null -ne $originalLeft) { try { $show.Left = $originalLeft } catch { Write-Warning $_ } }
             try { $show.View.Exit() } catch { Write-Warning $_ }
-            if ($null -ne $style) { [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr]$style) }
+            if ($null -ne $style -and [Presentation.Window]::IsWindow($hw)) { [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr]$style) }
             if ($Arena -and $process -and !$process.WaitForExit(3000)) { $process.Kill() }
         }
     } finally { try { $deck.Close() } catch { Write-Warning $_ } }
 } catch {
-    if ($ControlId) { $_ | Out-String | Set-Content -LiteralPath "$work/session-error.txt" }
+    if ($ControlId) {
+        $_ | Out-String | Set-Content -LiteralPath "$work/session-error.txt"
+    }
     throw
 } finally {
-    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt)
+    if ($ownsPowerPointProcess) {
+        if ($ppt) { try { $ppt.Quit() } catch {} }
+        if ($ppt) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) }
+        if ($powerPointProcess -and !$powerPointProcess.WaitForExit(5000)) { $powerPointProcess.Kill() }
+    } elseif ($ppt) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) }
     Write-Output $work.FullName
 }
