@@ -1,5 +1,11 @@
 # Estado da implementação
 
+## Build instalada para teste no clip
+
+A Source **Presentation** foi instalada em `Documents/Resolume Arena/Extra Effects/Presentation`. Os seis arquivos instalados foram conferidos por SHA-256 contra a build. Em um host de teste FFGL na RTX 4060, a DLL anunciou sete parâmetros. O PDF de duas páginas passou pela sequência 1 → 2 → 1 e pelo salto direto à página 2. Com a janela do slideshow transparente, o teste final recebeu 11, 10 e 12 imagens distintas nas três animações e 17 no vídeo. A aparência do menu no Arena após reiniciar e a ausência de uma janela perceptível na abertura ainda precisam de confirmação no host real.
+
+## Histórico dos ensaios
+
 O operador confirmou que a reprodução continua quando o PowerPoint perde o foco. No ensaio com seleção de PPTX, o lançador abriu o arquivo somente para leitura, solicitou posicionamento do slideshow fora da área visível e publicou a primeira textura. O log de navegação confirmou os saltos para os slides 2 e 1. A validação visual da janela reposicionada e a integração dos controles no clip permanecem pendentes.
 
 Etapa 0 em andamento. Ambiente Windows com Arena 7.21.3, PowerPoint 16.0.20625.20142 e MSVC v143 14.44.35207. A instalação do componente x64/x86 nas Build Tools 2022 resolveu o MSB8020. Gradients Release x64 e capture-probe.exe compilaram. O linker do exemplo oficial emitiu LNK4098 e LNK4099.
