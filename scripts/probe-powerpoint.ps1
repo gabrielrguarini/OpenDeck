@@ -56,6 +56,30 @@ $ownsPowerPointProcess = $false
 $path = Join-Path $work.FullName "$($work.Name).pptx"
 try {
     if ($ControlId) {
+        Add-Type -Namespace Presentation -Name Window -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern int GetClassName(System.IntPtr hwnd,System.Text.StringBuilder name,int count);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern uint GetWindowThreadProcessId(System.IntPtr hwnd,out uint processId);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetWindowLongPtr(System.IntPtr hwnd,int index);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr SetWindowLongPtr(System.IntPtr hwnd,int index,System.IntPtr value);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetWindowPos(System.IntPtr hwnd,System.IntPtr after,int x,int y,int width,int height,uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetLayeredWindowAttributes(System.IntPtr hwnd,uint key,byte alpha,uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool IsWindow(System.IntPtr hwnd);
+'@
+        function Set-TransparentToolWindow([IntPtr]$windowHandle) {
+            $windowStyle = [Presentation.Window]::GetWindowLongPtr($windowHandle,-20).ToInt64()
+            $toolStyle = 0x08000000 -bor 0x80000 -bor 0x80 -bor 0x20
+            $newStyle = ($windowStyle -band (-bnot 0x40000)) -bor $toolStyle
+            [void][Presentation.Window]::SetWindowLongPtr($windowHandle,-20,[IntPtr]$newStyle)
+            if (![Presentation.Window]::SetLayeredWindowAttributes($windowHandle,0,0,2)) { throw 'Falha ao tornar a janela transparente' }
+            if (![Presentation.Window]::SetWindowPos($windowHandle,[IntPtr]::Zero,0,0,0,0,0x37)) { throw 'Falha ao atualizar a janela técnica' }
+        }
         $existingPowerPoint = @(Get-Process POWERPNT -ErrorAction SilentlyContinue)
         if (!$existingPowerPoint.Count) {
             $clsid = 'HKEY_CLASSES_ROOT\CLSID\{91493441-5A91-11CF-8700-00AA0060263B}\LocalServer32'
@@ -68,8 +92,27 @@ try {
             if ($powerPointProcess.HasExited) { throw 'O PowerPoint não iniciou em modo oculto' }
         }
     }
-    $ppt = New-Object -ComObject PowerPoint.Application
-    if ($ownsPowerPointProcess) { $ppt.Visible = 0 }
+    if ($ownsPowerPointProcess) {
+        $comDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        do {
+            try {
+                $ppt = New-Object -ComObject PowerPoint.Application
+            } catch {
+                if ($powerPointProcess.HasExited -or [DateTime]::UtcNow -ge $comDeadline) { throw }
+                Start-Sleep -Milliseconds 250
+            }
+        } while (!$ppt)
+    } else {
+        $ppt = New-Object -ComObject PowerPoint.Application
+    }
+    if ($ownsPowerPointProcess) {
+        $applicationWindow = [IntPtr]$ppt.HWND
+        if ($applicationWindow) { $null = Set-TransparentToolWindow $applicationWindow }
+        if (!$ppt.Visible) { $ppt.Visible = -1 }
+        $applicationWindow = [IntPtr]$ppt.HWND
+        if (!$applicationWindow) { throw 'A janela do PowerPoint não foi criada' }
+        $null = Set-TransparentToolWindow $applicationWindow
+    }
     if ($Presentation) {
         $path = $inputFile.FullName
         foreach ($openDeck in $ppt.Presentations) {
@@ -117,22 +160,6 @@ try {
             }
             $arguments = @("$hwnd")
             if ($ControlId) {
-                Add-Type -Namespace Presentation -Name Window -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("user32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
-public static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int count);
-[System.Runtime.InteropServices.DllImport("user32.dll")]
-public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
-[System.Runtime.InteropServices.DllImport("user32.dll")]
-public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
-[System.Runtime.InteropServices.DllImport("user32.dll")]
-public static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
-[System.Runtime.InteropServices.DllImport("user32.dll")]
-public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
-[System.Runtime.InteropServices.DllImport("user32.dll")]
-public static extern bool SetLayeredWindowAttributes(IntPtr hwnd,uint key,byte alpha,uint flags);
- [System.Runtime.InteropServices.DllImport("user32.dll")]
- public static extern bool IsWindow(IntPtr hwnd);
-'@
                 $hw = [IntPtr]$hwnd
                 $className = New-Object Text.StringBuilder 256
                 [void][Presentation.Window]::GetClassName($hw,$className,256)
@@ -142,10 +169,7 @@ public static extern bool SetLayeredWindowAttributes(IntPtr hwnd,uint key,byte a
                 if (!(Get-Process -Id $windowPid -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'POWERPNT')) { throw 'A janela do slideshow não pertence ao PowerPoint' }
                 $style = [Presentation.Window]::GetWindowLongPtr($hw,-20).ToInt64()
                 # Preserve DWM composition while removing activation, hit testing and the taskbar button.
-                $extended = 0x08000000 -bor 0x80000 -bor 0x80 -bor 0x20
-                [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr](($style -band (-bnot 0x40000)) -bor $extended))
-                if (![Presentation.Window]::SetLayeredWindowAttributes($hw,0,0,2)) { throw 'Falha ao tornar a janela transparente' }
-                if (![Presentation.Window]::SetWindowPos($hw,[IntPtr]::Zero,0,0,0,0,0x37)) { throw 'Falha ao atualizar a janela técnica' }
+                $null = Set-TransparentToolWindow $hw
                 $arguments += $ControlId
             }
             $process = Start-Process $probe.FullName -ArgumentList $arguments -WorkingDirectory $work.FullName -WindowStyle Hidden -RedirectStandardOutput "$work/frames.csv" -RedirectStandardError "$work/error.log" -PassThru

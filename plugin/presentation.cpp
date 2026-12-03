@@ -20,8 +20,19 @@ const char* vertex = R"(#version 410 core
 layout(location=0) in vec4 p; layout(location=1) in vec2 t;
 out vec2 uv; void main(){gl_Position=p; uv=vec2(t.x,1.-t.y);})";
 const char* fragment = R"(#version 410 core
-uniform sampler2D frame; uniform float aspect; in vec2 uv; out vec4 color;
+uniform sampler2D frame; uniform float aspect; uniform float loaded; uniform float seconds; in vec2 uv; out vec4 color;
 void main(){
+    if(loaded<0.5){
+        vec2 p=uv-vec2(0.5); float radius=length(p);
+        float angle=mod(atan(p.y,p.x)-seconds*2.0+6.2831853,6.2831853);
+        float ring=1.0-smoothstep(0.009,0.02,abs(radius-0.095));
+        float arc=1.0-smoothstep(0.35,1.25,angle);
+        float centerGlow=1.0-smoothstep(0.012,0.023,radius);
+        float glow=clamp(ring*arc+centerGlow,0.0,1.0);
+        vec3 base=mix(vec3(0.055,0.085,0.13),vec3(0.09,0.15,0.22),uv.y);
+        color=vec4(mix(base,vec3(0.25,0.68,0.96),glow),1.0);
+        return;
+    }
     vec2 size=vec2(textureSize(frame,0));
     float ratio=aspect*size.y/size.x;
     vec2 t=(uv-.5)*vec2(min(1.,1./ratio),min(1.,ratio))+.5;
@@ -184,7 +195,8 @@ public:
     }
     FFResult ProcessOpenGL(ProcessOpenGLStruct*) override {
         std::string target;
-        { std::lock_guard lock(mutex); target=sender; }
+        bool loading{};
+        { std::lock_guard lock(mutex); target=sender; loading=playing && !file.empty(); }
         if (connected!=target) {
             if (receiver) closeReceiver(receiver);
             receiver=target.empty()?nullptr:openReceiver(target.c_str());
@@ -194,12 +206,15 @@ public:
         glClearBufferfv(GL_COLOR,0,clear);
         ffglex::ScopedSamplerActivation sampler(0);
         ffglex::Scoped2DTextureBinding binding(0);
-        if (receiver && bindFrame(receiver)) {
+        const bool received=receiver && bindFrame(receiver);
+        if (received || loading) {
             GLint viewport[4]; glGetIntegerv(GL_VIEWPORT,viewport);
             ffglex::ScopedShaderBinding bind(shader.GetGLID());
-            glUniform1f(shader.FindUniform("aspect"),float(viewport[2])/std::max(1,viewport[3]));
+            glUniform1f(shader.FindUniform("loaded"),received?1.0f:0.0f);
+            glUniform1f(shader.FindUniform("seconds"),std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count());
+            if (received) glUniform1f(shader.FindUniform("aspect"),float(viewport[2])/std::max(1,viewport[3]));
             quad.Draw();
-            unbindFrame(receiver);
+            if (received) unbindFrame(receiver);
         }
         return FF_SUCCESS;
     }
