@@ -1,0 +1,47 @@
+name: OpenDeck CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run unit and HTTP tests
+        shell: pwsh
+        run: |
+          .\scripts\test.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build OpenDeck and helper
+        shell: pwsh
+        run: |
+          .\scripts\build-source.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package x64 release
+        shell: pwsh
+        run: |
+          $version = "dev-$($env:GITHUB_SHA.Substring(0, 12))"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME }
+          .\scripts\package-release.ps1 -Version $version
+
+      - name: Upload release ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenDeck-win-x64-${{ github.sha }}
+          path: out/release/*.zip
+          if-no-files-found: error
+          retention-days: 30

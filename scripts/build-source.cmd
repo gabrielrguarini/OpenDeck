@@ -26,3 +26,4 @@ copy /y out\spout-source-build-v3.exe out\source\spout-source-v3.exe >nul || exi
 copy /y .deps\ffgl\LICENSE.md out\source\FFGL-LICENSE.txt >nul || exit /b 1
 copy /y "%glew%\LICENSE.txt" out\source\GLEW-LICENSE.txt >nul || exit /b 1
 copy /y .deps\spout2\LICENSE out\source\Spout-LICENSE.txt >nul || exit /b 1
+copy /y docs\INSTALL.md out\source\README.txt >nul || exit /b 1
