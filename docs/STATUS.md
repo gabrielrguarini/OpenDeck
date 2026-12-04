@@ -2,15 +2,15 @@
 
 ## OpenDeck
 
-A build x64 atual compilou e foi instalada em 3 de dezembro de 2026 em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. A pasta antiga `Extra Effects/Presentation` foi removida; resta uma única entrada, agora nomeada OpenDeck. O ID FFGL continua GPs9 para preservar composições existentes; o auxiliar é `spout-source-v3.exe`. Reinicie o Arena para carregar a instalação atualizada.
+A build x64 atual compilou e foi instalada em 4 de dezembro de 2026 em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. A pasta antiga `Extra Effects/Presentation` foi removida; resta uma única entrada, nomeada OpenDeck pela metadata FFGL. O ID FFGL continua GPs9 para preservar composições existentes; o auxiliar é `spout-source-v3.exe`. Reabra o Arena para carregar o nome e os controles atualizados.
 
-No host FFGL da RTX 4060, o indicador apareceu no primeiro quadro, a primeira etapa por clique começou automaticamente e o primeiro slide ficou visível em ~5,1 s. O vídeo sintético mudou em 17 quadros. O Next extra no último slide registrou `end` sem fechar o slideshow nem abrir pedido de salvamento. Ao remover a Source, o ensaio não deixou PowerPoint nem emissor Spout em execução. Uma sessão aberta foi inspecionada após três avanços: `screenClass` e `PPTFrameClass` tinham alpha 0, `toolwindow=true` e `appwindow=false`. A ativação COM repete por até 15 s após erro RPC transitório. Ainda falta conferir cursor e animações do arquivo real no Arena.
+Os ensaios FFGL anteriores, na RTX 4060, confirmaram o primeiro quadro em ~5,1 s, vídeo em movimento e Next final sem fechar o slideshow ou pedir salvamento. Ao remover a Source, não sobraram processos PowerPoint nem Spout. A build instalada em 4 de dezembro também força o PPTX a iniciar no slide 1, corrige o mapeamento Fit e adiciona Size Mode; ainda falta validar essas alterações no Arena com arquivos reais.
 
 ## Build instalada para teste no clip
 
 A Source **Presentation** foi instalada em `Documents/Resolume Arena/Extra Effects/Presentation`. Os seis arquivos instalados foram conferidos por SHA-256 contra a build. Em um host de teste FFGL na RTX 4060, a DLL anunciou sete parâmetros. O PDF de duas páginas passou pela sequência 1 → 2 → 1 e pelo salto direto à página 2. Com a janela do slideshow transparente, o teste final recebeu 11, 10 e 12 imagens distintas nas três animações e 17 no vídeo. A aparência do menu no Arena após reiniciar e a ausência de uma janela perceptível na abertura ainda precisam de confirmação no host real.
 
-Na v3, selecionar um arquivo inicia a sessão automaticamente, o receptor aplica fit ao aspect ratio e o capturador desativa a inclusão do cursor via Windows Graphics Capture. O indicador substitui o quadro escuro enquanto o Office abre. A confirmação visual final do cursor no clip real continua pendente.
+Na build atual, selecionar um arquivo inicia a sessão automaticamente e um novo PPTX começa no slide 1. Size Mode oferece Native, Fit e Fill, com Fit como padrão. O capturador desativa a inclusão do cursor via Windows Graphics Capture; o indicador substitui o quadro escuro enquanto o Office abre. A confirmação visual no clip real e a legibilidade do PDF ainda estão pendentes.
 
 ## Histórico dos ensaios
 
