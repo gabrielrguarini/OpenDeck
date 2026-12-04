@@ -1,18 +1,14 @@
-# Ensaios da etapa 0
+# Matriz de validação
 
-| Ensaio | Evidência necessária | Resultado local |
+| Área | Verificação | Resultado atual |
 |---|---|---|
-| Gradients Release x64 | Build e DLL reconhecida em Sources | Operador confirmou que o gradiente abriu e foi exibido no Arena |
-| OpenDeck, PDF | Conferir proporção, Native/Fit/Fill, zoom e rolagem vertical por Next/Previous antes da troca de página | Build adiciona rolagem com sobreposição de 20%; modos, zoom e leitura de página longa no Arena real ainda precisam de conferência |
-| OpenDeck, PPTX | Selecionar e trocar o arquivo; verificar reinício no slide 1, fechamento da sessão anterior, animações, vídeo e janela transparente | Helper atualizado em 4 de dezembro para ocultar novamente a janela após abrir o PPTX e iniciar o slideshow, guardando/restaurando todos os HWNDs alterados. Captura publicou o primeiro quadro nas sessões recentes; ausência de janela ou botão na barra ainda precisa de confirmação manual no Arena |
-| Menu e abertura no Arena | Verificar File → Open…, Size Mode, o nome e eventual aparição da janela ao iniciar | Os seis arquivos instalados conferem por SHA-256 e resta uma única entrada. Reabrir o Arena para confirmar OpenDeck, os controles e a janela no clip real |
-| Preview e duplicação | Dois clips e parâmetros independentes | Pendente |
-| Avanços e efeitos temporizados | Comparar steps.csv e pixels com o slideshow original | Três cliques registrados no slide 1. Operador viu as animações no clip do Arena. Comparação detalhada da temporização pendente |
-| Vídeo e áudio | Movimento, tom audível e silêncio após o salto ao slide 3 | Operador viu o vídeo em movimento no clip e ouviu o som do PowerPoint. Silêncio após o salto pendente |
-| Foco e posição | Repetir com Arena em primeiro plano, janela fora da tela, minimizada e oculta, registrar HWND e pixels | Operador confirmou reprodução com PowerPoint sem foco. Auditoria local confirmou alpha 0 e sem botão de tarefa após navegação; combinações de foco e posição no Arena real pendentes |
-| Dois documentos | Registrar isolamento de imagem e som, preservar apresentação preexistente | Pendente |
-| Publicação e recepção Spout | Exibir a textura WGC em um clip do Arena | Operador confirmou a imagem do slide e o movimento no clip usando a RTX 4060 |
-| Remover OpenDeck do clip | Remover a Source e confirmar encerramento dos auxiliares e liberação de recursos | Ensaio FFGL encerrou sem deixar PowerPoint ou `spout-source-v3.exe`; `DeInitGL` libera receptor, shader e quad. Job Object encerra processos filhos que excedam o prazo de parada |
-| Morph e DPI | Comparar a saída recebida no Arena com o original | Pendente |
-
-Os critérios F01 a F18 e as metas de desempenho do plano permanecem abertos.
+| Build x64 | Compilar DLL e helper com MSVC v143 | Passou localmente; linker emitiu LNK4098 sem falhar |
+| Testes do thumbnail | Uma chamada por arquivo, descarte de revisão antiga e concorrência | Passou em scripts/test.cmd |
+| Cliente REST | POST para o endpoint de thumbnail; respostas 2xx, 503 e porta 0 | Passou contra servidor HTTP local de teste; Arena real ainda não foi usado |
+| PDF | Abrir e navegar páginas; rolar conteúdo vertical antes de trocar de página | Navegação e rolagem foram confirmadas pelo operador no Arena; legibilidade em diferentes tamanhos ainda requer conferência |
+| PPTX | Abrir, avançar e voltar; animações, vídeo, áudio e perda de foco | Operador confirmou animações, vídeo e som no Arena, inclusive sem foco |
+| Janela do PowerPoint | Abrir arquivos PPTX e confirmar que não aparece/minimiza na barra | Há relato pendente com um arquivo específico; repetir validação manual |
+| Thumbnail com API ativa | Abrir PDF e PPTX com o clip selecionado e REST API ativa; verificar uma atualização por arquivo | Pendente no Arena real |
+| Thumbnail sem API | Usar **Update Thumbnail** nativo do Arena | Pendente de confirmação manual; o plugin não invoca esse comando pelo FFGL |
+| Encerramento | Remover a Source e conferir encerramento dos auxiliares | Ensaio anterior terminou sem processos PowerPoint ou helper remanescentes |
+| CI GitHub | Executar workflow e obter ZIP de artefato | Workflow configurado; ainda sem execução remota porque não há remote neste checkout |

@@ -4,30 +4,25 @@
 
 - Resolume Arena com suporte a plugins FFGL.
 - Windows x64 e Visual C++ Runtime compatível.
-- Microsoft PowerPoint desktop para abrir arquivos PPTX. PDFs são renderizados pelo Windows.
-- Para atualizar a miniatura do clip automaticamente, habilite o Webserver/REST API do Arena e mantenha o endereço local `127.0.0.1` e a porta configurada no plugin. O padrão do OpenDeck é `8080`.
-
-Consulte a documentação da [configuração do Webserver](https://resolume.com/support/en/restapi) e da [API do Arena](https://resolume.com/docs/restapi/).
+- Microsoft PowerPoint desktop para arquivos PPTX. PDFs usam o renderizador do Windows.
 
 ## Instalar
 
 1. Feche o Arena.
-2. Extraia `OpenDeck-*-win-x64.zip` para uma pasta própria dentro da pasta de plugins FFGL configurada no Arena.
+2. Extraia o conteúdo de OpenDeck-*-win-x64.zip para uma pasta própria dentro da pasta de plugins FFGL configurada no Arena.
 3. Abra o Arena e adicione **OpenDeck** a um clip.
-4. Use **File** para selecionar um PDF ou PPTX. A miniatura do clip é solicitada após o OpenDeck receber o primeiro quadro.
+4. No parâmetro **File**, selecione um PDF ou PPTX. A Source abre o arquivo automaticamente.
 
-Se a porta do Webserver for diferente de 8080, informe o número no parâmetro **REST API Port**. Use `0` para desabilitar a chamada. Com a API desligada ou indisponível, a apresentação continua funcionando e o Arena não recebe a atualização de miniatura.
+## Miniatura do clip
 
-O OpenDeck atualiza a miniatura do clip selecionado no Arena. Deixe selecionado o clip que contém a Source ao abrir o arquivo. O endpoint é chamado em `127.0.0.1`; nenhuma conexão externa é necessária para essa função.
+O OpenDeck tenta atualizar a miniatura do clip selecionado depois de receber o primeiro quadro após uma troca de arquivo. Para isso, envia POST /api/v1/composition/clips/selected/thumbnail/update à REST API local do Arena. O Webserver/REST API deve estar ativo; **REST API Port** define a porta (padrão 8080). O parâmetro 0 desabilita a tentativa. Mantenha selecionado no Arena o clip que contém a Source. A miniatura não é atualizada a cada slide ou página.
+
+Essa atualização automática é opcional e não afeta PDF, PPTX, animações, vídeo ou áudio. Se a REST API estiver desligada ou inacessível, use **Update Thumbnail** no próprio Arena para atualizar a miniatura manualmente. O protocolo FFGL usado pelo plugin não oferece um comando para acionar esse botão do host; a miniatura embutida do FFGL representa o plugin, não o conteúdo dinâmico de cada clip.
+
+Consulte a documentação da [configuração do Webserver](https://resolume.com/support/en/restapi), a [referência da API do Arena](https://resolume.com/docs/restapi/) e a definição de [miniaturas embutidas no SDK FFGL](https://github.com/resolume/ffgl/blob/5b6e07840277df9ec35a228b9eb067636316350f/source/lib/ffgl/FFGLThumbnailInfo.h).
 
 ## Compilar e validar
 
-Com MSVC v143 e Windows SDK instalados:
+Com MSVC v143 e Windows SDK instalados, rode **scripts/test.cmd**, **scripts/build-source.cmd** e **scripts/package-release.ps1** com a versão desejada.
 
-```cmd
-scripts\test.cmd
-scripts\build-source.cmd
-powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -Version 1.0.0
-```
-
-O ZIP final aparece em `out\release`. O workflow do GitHub Actions executa os testes, compila a Source e publica o ZIP como artefato de execução do workflow.
+O ZIP aparece em out\release. O GitHub Actions executa testes, build e empacotamento em Windows x64. O artefato fica disponível na execução do workflow; a publicação de uma release não é automática.

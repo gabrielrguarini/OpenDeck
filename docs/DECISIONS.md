@@ -1,26 +1,24 @@
-# Decisões da etapa 0
+# Decisões de implementação
 
-- A Source de teste usa o mesmo parâmetro FFGL de arquivo para PDF e PPTX. PDF usa Windows.Data.Pdf em um auxiliar isolado e rasteriza uma página por vez. Essa escolha permite testar o fluxo do clip sem distribuir outra biblioteca. A avaliação de PDFium e o cache previstos para a versão final seguem pendentes.
-- No notebook de teste, ocultar o HWND via ShowWindow antes da captura impediu WGC de iniciar. Ocultar depois do primeiro frame congelou a imagem. Uma janela técnica transparente, sem entrada própria na barra de tarefas, manteve a composição do DWM e produziu movimento no receptor. O PowerPoint ainda precisa de um HWND.
+## Source e controles
 
-- Na Presentation Source v3, criar o slideshow em HWND de tela cheia e aplicar estilo layered transparente, no-activate e tool-window. O WGC exclui o cursor por `IsCursorCaptureEnabled(false)`. Se não houver PowerPoint em execução, iniciá-lo com `/EMBEDDING`, repetir a ativação COM por até 15 s em caso de erro RPC transitório e fechar somente o processo iniciado pelo clip. O PowerPoint usa uma única instância COM: quando o OpenDeck se conecta a um processo existente, guardar o estilo da janela principal, aplicar transparência sem botão na barra durante a captura e restaurar o estilo original ao encerrar, sem fechar esse processo. O ensaio local confirmou alpha 0 e ausência de appwindow nas janelas do slideshow e principal, inclusive após avanços; a conferência manual do cursor no Arena segue pendente. O indicador de carregamento é desenhado pelo shader enquanto o primeiro quadro chega. Referências oficiais: [switches do PowerPoint](https://support.microsoft.com/en-au/office/lifecycle/command-line-switches-for-microsoft-office-products), [Application.Visible](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.application.visible), [GraphicsCaptureSession.IsCursorCaptureEnabled](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.iscursorcaptureenabled?view=winrt-26100).
+- A Source é identificada como **OpenDeck** e preserva o ID FFGL GPs9 para manter composições existentes.
+- O parâmetro **File** aceita PDF e PPTX. PDF é renderizado pelo helper Windows; PPTX usa PowerPoint desktop, automação COM e captura WGC/Spout.
+- Os controles implementados são **Previous**, **Next**, **Play**, **Stop**, **Page / Slide**, **Go**, **Size Mode** (Native, Fit, Fill), **Zoom** (1× a 4×) e **REST API Port**.
+- Em PDF, Previous/Next rolam quando a página está cortada verticalmente; na borda, trocam de página. Em PPTX, navegam pelas etapas da apresentação.
+- O áudio do PPTX é produzido pelo dispositivo padrão do Windows e não é roteado pelo mixer do Arena.
 
-- Na primeira execução do PPTX, acionar automaticamente a primeira etapa por clique somente se o slide inicial tiver etapas. Para **Next**, comparar `GetClickIndex`, `GetClickCount` e o índice do último slide antes de chamar `SlideShowView.Next`; a API fecha o slideshow ao ultrapassar o último slide. Marcar a apresentação somente leitura como salva antes de fechá-la, para que a reprodução não provoque um pedido de cópia. Referências oficiais: [GetClickCount](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.getclickcount), [GetClickIndex](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.getclickindex), [SlideShowView.Next](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.next), [Presentation.Close](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.close).
+## Atualização de miniatura
 
-- Ao abrir ou trocar um PPTX, definir explicitamente início no slide 1 e fim no último slide do arquivo. No encerramento da sessão, aguardar até 15 s pelo helper PowerShell para que ele feche slideshow, documento e a instância de PowerPoint que iniciou antes do fallback de encerramento forçado.
+- Depois do primeiro quadro após cada troca de caminho do arquivo, o plugin envia uma única chamada POST /api/v1/composition/clips/selected/thumbnail/update para 127.0.0.1 na porta de **REST API Port** (padrão 8080). A API atualiza o clip selecionado no Arena; por isso, mantenha selecionado o clip correspondente.
+- A chamada depende do Webserver/REST API do Arena. É uma conveniência opcional; a falha da chamada não interfere na reprodução. Sem a API, o operador pode usar o comando **Update Thumbnail** do Arena.
+- O SDK FFGL implementa FF_GET_THUMBNAIL para o thumbnail embutido do plugin (CFFGLThumbnailInfo), não para invocar comandos do host sobre uma instância de clip. Não há no protocolo FFGL usado aqui um comando documentado para acionar o botão nativo de atualização.
+- A integração REST não atualiza a miniatura a cada avanço de slide ou página. Ela é chamada uma vez após cada troca de caminho do arquivo; selecionar novamente o mesmo caminho não dispara outra chamada.
 
-- Para preservar proporção no modo Fit, calcular o retângulo da imagem dentro do viewport e converter as coordenadas do viewport para coordenadas da textura dividindo pela extensão exibida. As áreas fora da página ficam pretas; não esticar nem recortar o centro.
+## Dependências e build
 
-- Expor **Size Mode** como opção FFGL com **Native**, **Fit** (padrão) e **Fill**. Native mapeia a textura em escala de um pixel por pixel do viewport e centraliza; Fit mostra a textura inteira com barras; Fill ocupa o viewport e corta proporcionalmente o excesso.
+- O helper PDF usa APIs do Windows. O helper PPTX usa PowerPoint desktop via PowerShell STA e captura WGC com Spout2.
+- Revisões e licenças das dependências são verificadas por **scripts/build-source.cmd** e incluídas no pacote.
+- A CI usa Windows x64, compila os testes e a Source e armazena um ZIP como artefato. A publicação de uma GitHub Release é uma ação separada.
 
-- Exibir a Source como **OpenDeck** no FFGL e no Arena. Preservar o ID de quatro caracteres `GPs9` para manter a identidade das composições existentes durante a troca do nome visível.
-
-- Para PDF, compartilhar configuração de saída e posição vertical com o helper. **Next** e **Previous** rolam 80% da altura visível enquanto houver conteúdo vertical fora do quadro; ao chegar ao limite, navegam para a página seguinte ou anterior. **Zoom** é um controle de 1× a 4× e, junto com Native/Fill, pode ativar a rolagem. O helper mantém a mesma textura durante a rolagem; o shader desloca a amostragem e evita rasterizar a página de novo a cada clique.
-
-- Ao remover a Source, sinalizar o processo auxiliar, aguardar parada graciosa e encerrar sua árvore de processos por Job Object caso exceda o prazo. Em `DeInitGL`, liberar receptor Spout, shader e quad depois que a thread worker terminar.
-
-- Enviar a textura D3D11 de WGC pelo SpoutDX ligado estaticamente ao executável de ensaio. O modo de amostragem PPM continua disponível no capturador original. A revisão e a licença da dependência estão no [Spout2 oficial](https://github.com/leadedge/Spout2/tree/2bd42d21cd1825b2fd61224d914c555e59545ab5).
-
-- Usar o projeto Windows do Gradients com a revisão 5b6e07840277df9ec35a228b9eb067636316350f do [SDK oficial](https://github.com/resolume/ffgl/tree/5b6e07840277df9ec35a228b9eb067636316350f). O SDK inclui licença BSD-3-Clause. O exemplo conserva a identidade original durante o ensaio.
-- Usar PowerShell STA para montar a apresentação de teste e invocar COM durante a descoberta. O script abre somente a apresentação que acabou de gerar. O executável C++ recebe o HWND devolvido por SlideShowWindow. A captura usa um pool WGC e uma textura D3D11. [Windows Graphics Capture](https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/screen-capture)
-- Medir navegação e foco antes de escolher a política de ativação dos clips. O comando Next será confrontado com os índices de clique e os pixels observados. [SlideShowView.Next](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.next)
+Referências: [Webserver e REST API do Arena](https://resolume.com/support/en/restapi), [API do Arena](https://resolume.com/docs/restapi/), [cabeçalho de thumbnails do SDK FFGL fixado](https://github.com/resolume/ffgl/blob/5b6e07840277df9ec35a228b9eb067636316350f/source/lib/ffgl/FFGLThumbnailInfo.h).

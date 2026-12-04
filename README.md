@@ -1,45 +1,25 @@
 # OpenDeck
 
-## Usar o menu do clip no Arena
+OpenDeck é uma Source FFGL para Resolume Arena que abre arquivos PDF e PPTX locais dentro de um clip. PDF é renderizado pelo Windows; PPTX usa o PowerPoint desktop instalado.
 
-Na aba **Sources**, coloque **OpenDeck** em um clip vazio. Abra o painel do clip e escolha **File → Open…**. O mesmo seletor aceita PDF e PPTX locais. **Size Mode** oferece **Native**, **Fit** e **Fill**; **Fit** é o padrão. **Zoom** vai de 1× a 4×.
+## Uso
 
-- **PDF** abre na primeira página e mantém a proporção da página no modo Fit, sem cortar ou esticar o texto. Em **Fill** ou com zoom quando a página ultrapassa o quadro vertical, **Next** rola para baixo e **Previous** para cima, em passos com sobreposição; nas bordas, os botões trocam de página. O renderizador de PDF do Windows funciona sem iniciar o Office.
-- **PPTX** começa sempre no slide 1. Ao trocar o arquivo, a sessão anterior recebe tempo para fechar antes da próxima começar. Um indicador aparece enquanto o PowerPoint prepara o primeiro quadro. Se o primeiro slide tiver animação por clique, a primeira etapa começa automaticamente. **Next** e **Previous** navegam pelas etapas; no último slide, **Next** para sem encerrar o PowerPoint. Enquanto o OpenDeck está ativo, a janela principal do PowerPoint fica transparente e sem botão na barra de tarefas. Se já havia uma sessão aberta, o OpenDeck restaura o estilo original da janela ao parar e mantém os documentos abertos. O cursor não aparece na captura; o som sai pelo dispositivo de áudio padrão do Windows. Use **Stop** ao sair do clip para encerrar a sessão e o áudio.
-- **Page / Slide** recebe o número da página ou slide a partir de 1. Pressione **Go** para saltar.
+1. Adicione **OpenDeck** a um clip.
+2. No parâmetro **File**, selecione um PDF ou PPTX. A reprodução começa quando o primeiro quadro estiver pronto.
+3. Use os controles da Source para navegar e ajustar a imagem.
 
-Para compilar em Windows x64, execute `scripts\build-source.cmd`. Para instalação de teste, copie `PresentationSource.dll`, `spout-source-v3.exe`, `probe-powerpoint.ps1` e os três arquivos de licença de `out/source` para uma subpasta própria na pasta de plugins FFGL configurada no Arena. Reabra o Arena após salvar a composição. Os lançadores abaixo servem para os ensaios independentes.
+- **Previous / Next**: PDF rola a página quando ela excede a altura visível e troca de página no limite. PPTX volta ou avança uma etapa da apresentação.
+- **Page / Slide** e **Go**: saltam para uma página ou slide pelo número, começando em 1.
+- **Play / Stop**: inicia ou encerra a sessão.
+- **Size Mode**: Native, Fit (padrão) ou Fill. **Zoom** varia de 1× a 4×.
+- O áudio do PowerPoint sai pelo dispositivo padrão do Windows; não passa pelo mixer do Arena.
 
-Experimento Windows x64 para o Resolume Arena. O primeiro ensaio usa a Source Gradients do SDK oficial e um executável independente que captura a janela de apresentação do PowerPoint.
+## Miniatura do clip
 
-## Reproduzir a etapa 0
+Depois de trocar o arquivo e receber seu primeiro quadro, o OpenDeck tenta atualizar a miniatura do clip selecionado usando a REST API local do Arena. A chamada ocorre uma vez por troca de arquivo, na porta indicada por **REST API Port** (padrão 8080). Para essa atualização automática, o Webserver/REST API precisa estar ativo e o clip do OpenDeck selecionado.
 
-### Escolher um PPTX e navegar
+Essa integração é opcional para a reprodução. Se a API estiver desligada ou a porta for diferente, a miniatura não será atualizada automaticamente. Use o comando **Update Thumbnail** do Arena. O FFGL oferece uma miniatura estática do plugin, mas não uma chamada para acionar esse comando do host. Veja [instalação e detalhes da miniatura](docs/INSTALL.md).
 
-Abra **Abrir PowerPoint no Arena.cmd** para escolher o arquivo ou arraste um PPTX local sobre esse lançador no Explorer. Feche a apresentação no PowerPoint antes de iniciar. No Arena, arraste **Presentation Source Test** de Sources para um clip. Na janela de comando, digite o número do slide e pressione Enter para saltar. Enter sozinho avança uma etapa, P retorna uma etapa e Q encerra. Este protótipo aceita mídia incorporada e verifica vínculos externos antes da abertura.
+## Build e CI
 
-O PowerPoint executa o slideshow em janela e o lançador solicita posicionamento fora da área visível após a abertura. Ainda é possível ver a janela brevemente. O seletor e a navegação deste ensaio ficam no lançador externo.
-
-### Ver os slides de teste no Arena por Spout
-
-Abra o Arena e dê duplo clique em **Testar no Arena.cmd**. Em **Sources**, procure **Presentation Source Test** na seção Spout, arraste para um clip vazio e ative o clip. O título aparece primeiro. O emissor aguarda enquanto você conecta o clip. Quando o título aparecer, pressione Enter na janela do teste e volte ao Arena para acompanhar os efeitos e o vídeo. Mantenha o Arena em primeiro plano e observe se a imagem continua mudando e se o som para no último slide. O áudio sai pelo PowerPoint. O emissor termina junto com o ensaio. Execute o mesmo arquivo para repetir.
-
-O ensaio usa o PPTX sintético criado pelo script. O seletor de documentos dentro do clip pertence à integração FFGL posterior. Para recompilar o emissor, execute `scripts\build-spout.cmd` na raiz. O script verifica a revisão do Spout2 e usa o MSVC x64 e o Windows SDK instalados.
-
-### Compilar Gradients e capturar amostras locais
-
-Use o Developer PowerShell x64 do Visual Studio com MSVC v143 e Windows SDK 10.0.22621 ou posterior. Execute na raiz do repositório.
-
-```powershell
-.\scripts\build-gradient.ps1
-New-Item -Force -ItemType Directory out
-cl /nologo /EHsc /std:c++17 engine/capture-probe.cpp /Foout/capture-probe.obj /Feout/capture-probe.exe /link windowsapp.lib d3d11.lib user32.lib
-ffmpeg -n -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequency=440 -t 8 -c:v libx264 -pix_fmt yuv420p -c:a aac out/movimento.mp4
-powershell -STA -File scripts/probe-powerpoint.ps1 out/movimento.mp4
-```
-
-FFmpeg serve apenas para gerar a mídia sintética do ensaio. Também é possível fornecer um MP4 H.264/AAC próprio. O script cria uma apresentação nova com três avanços por clique, dois efeitos temporizados e um slide de vídeo. Execute em sessão de teste de desktop, pois o slideshow pode assumir o foco e o som sai pelo dispositivo padrão do Windows.
-
-O diretório de cada execução em `out/probe-*` contém a apresentação, amostras PPM, sequência de slides e índices de clique, horário e janela em primeiro plano. Confira visualmente as imagens antes e depois de cada avanço e durante o vídeo. A contagem de amostras inclui imagens repetidas. A amostragem diagnóstica de 4 Hz e a cópia para CPU servem para inspeção de conteúdo.
-
-Para testar Gradients, use uma pasta de plugins de teste configurada nas preferências do Arena e carregue a DLL de `out/gradient`. Registre a versão, o nome exibido em Sources e o resultado de adicionar e duplicar clips.
+Com MSVC v143 e Windows SDK, execute **scripts/test.cmd** e **scripts/build-source.cmd**. Para criar um ZIP, execute **scripts/package-release.ps1** com uma versão. O workflow [OpenDeck CI](.github/workflows/ci.yml) testa, compila e publica o ZIP como artefato do GitHub Actions.
