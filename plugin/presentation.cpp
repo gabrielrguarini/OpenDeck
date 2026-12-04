@@ -45,7 +45,7 @@ struct Session {
     std::wstring name;
     ~Session() {
         if (stop) SetEvent(stop);
-        if (process && WaitForSingleObject(process,5000)==WAIT_TIMEOUT) {
+        if (process && WaitForSingleObject(process,15000)==WAIT_TIMEOUT) {
             if (job) TerminateJobObject(job,ERROR_OPERATION_ABORTED);
             else TerminateProcess(process,ERROR_OPERATION_ABORTED);
             WaitForSingleObject(process,5000);

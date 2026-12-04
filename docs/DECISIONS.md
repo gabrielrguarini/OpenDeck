@@ -7,6 +7,8 @@
 
 - Na primeira execução do PPTX, acionar automaticamente a primeira etapa por clique somente se o slide inicial tiver etapas. Para **Next**, comparar `GetClickIndex`, `GetClickCount` e o índice do último slide antes de chamar `SlideShowView.Next`; a API fecha o slideshow ao ultrapassar o último slide. Marcar a apresentação somente leitura como salva antes de fechá-la, para que a reprodução não provoque um pedido de cópia. Referências oficiais: [GetClickCount](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.getclickcount), [GetClickIndex](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.getclickindex), [SlideShowView.Next](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.slideshowview.next), [Presentation.Close](https://learn.microsoft.com/en-us/office/vba/api/powerpoint.presentation.close).
 
+- Ao abrir ou trocar um PPTX, definir explicitamente início no slide 1 e fim no último slide do arquivo. No encerramento da sessão, aguardar até 15 s pelo helper PowerShell para que ele feche slideshow, documento e a instância de PowerPoint que iniciou antes do fallback de encerramento forçado.
+
 - Ao remover a Source, sinalizar o processo auxiliar, aguardar parada graciosa e encerrar sua árvore de processos por Job Object caso exceda o prazo. Em `DeInitGL`, liberar receptor Spout, shader e quad depois que a thread worker terminar.
 
 - Enviar a textura D3D11 de WGC pelo SpoutDX ligado estaticamente ao executável de ensaio. O modo de amostragem PPM continua disponível no capturador original. A revisão e a licença da dependência estão no [Spout2 oficial](https://github.com/leadedge/Spout2/tree/2bd42d21cd1825b2fd61224d914c555e59545ab5).

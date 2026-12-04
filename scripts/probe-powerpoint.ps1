@@ -149,6 +149,8 @@ public static extern bool IsWindow(System.IntPtr hwnd);
     try {
         $settings = $deck.SlideShowSettings
         $settings.ShowType = if ($ControlId) { 1 } else { 2 }
+        $settings.StartingSlide = 1
+        $settings.EndingSlide = $deck.Slides.Count
         $show = $settings.Run()
         $lastSlide = [int]$deck.Slides.Count
         function Invoke-PresentationNext {
