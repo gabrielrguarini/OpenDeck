@@ -391,8 +391,8 @@ public:
             if (active) {
                 const LONG current=InterlockedCompareExchange(&active->state->currentPage,0,0);
                 const LONG count=InterlockedCompareExchange(&active->state->pageCount,0,0);
-                seekPage.store((std::max)(0,current-1));
-                seekPageCount.store((std::max)(0,count));
+                seekPage.store(current>1?static_cast<int>(current-1):0);
+                seekPageCount.store(count>0?static_cast<int>(count):0);
                 InterlockedExchange(&active->state->outputWidth,std::max(1,viewport[2]));
                 InterlockedExchange(&active->state->outputHeight,std::max(1,viewport[3]));
                 InterlockedExchange(&active->state->sizeMode,sizeMode.load());
