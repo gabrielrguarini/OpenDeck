@@ -26,6 +26,7 @@ foreach ($name in $required) {
     }
 }
 
+& (Join-Path $PSScriptRoot 'clean-output.ps1')
 New-Item -ItemType Directory -Path $release -Force | Out-Null
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 $files = $required | ForEach-Object { Join-Path $source $_ }

@@ -11,4 +11,5 @@ if not exist out\tests mkdir out\tests
 cl /nologo /EHsc /std:c++17 /O2 /DNOMINMAX tests\opendeck-thumbnail-tests.cpp plugin\thumbnail-http.cpp /Foout\tests\ /Fe:out\tests\opendeck-thumbnail-tests.exe /link winhttp.lib ws2_32.lib || exit /b 1
 out\tests\opendeck-thumbnail-tests.exe
 if errorlevel 1 exit /b %errorlevel%
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-output.ps1 || exit /b 1
 exit /b 0

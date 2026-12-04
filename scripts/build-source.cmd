@@ -28,3 +28,4 @@ copy /y "%glew%\LICENSE.txt" out\source\GLEW-LICENSE.txt >nul || exit /b 1
 copy /y .deps\spout2\LICENSE out\source\Spout-LICENSE.txt >nul || exit /b 1
 copy /y docs\INSTALL.md out\source\README.txt >nul || exit /b 1
 copy /y LICENSE out\source\LICENSE.txt >nul || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-output.ps1 || exit /b 1

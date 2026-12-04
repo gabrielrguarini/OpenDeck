@@ -35,19 +35,20 @@ if ($Presentation) {
 $root = Split-Path $PSScriptRoot
 $program = if ($Arena) { 'spout-probe.exe' } else { 'capture-probe.exe' }
 $output = "$root/out"
+$workRoot = [IO.Path]::GetTempPath()
 $work = $null
 if ($ControlId) {
     if ($ControlId -notmatch '^Presentation-[0-9a-f-]+$') { throw 'Sessao invalida' }
     $probe = Get-Item -LiteralPath "$PSScriptRoot/spout-source-v3.exe"
-    $output = [IO.Path]::GetTempPath()
-    $work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())"
+    $work = New-Item -ItemType Directory -Path (Join-Path $workRoot "opendeck-probe-$([guid]::NewGuid())")
     try {
         $events = @('stop','prev','next','go') | ForEach-Object { [Threading.EventWaitHandle]::OpenExisting("$ControlId-$_") }
         $pageMap = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$ControlId-page")
         $pageView = $pageMap.CreateViewAccessor(0,12,[IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite)
     } catch { throw }
 } else { $probe = Get-Item -LiteralPath "$output/$program" }
-if (!$work) { $work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())" }
+if (!$work) { $work = New-Item -ItemType Directory -Path (Join-Path $workRoot "opendeck-probe-$([guid]::NewGuid())") }
+$preserveWorkOnError = $false
 $ppt = $null
 $deck = $null
 $show = $null
@@ -335,6 +336,7 @@ public static extern bool IsWindow(System.IntPtr hwnd);
         if ($deck) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($deck); $deck=$null }
     }
 } catch {
+    $preserveWorkOnError = $true
     if ($ControlId) {
         $_ | Out-String | Set-Content -LiteralPath "$work/session-error.txt"
     }
@@ -349,5 +351,9 @@ public static extern bool IsWindow(System.IntPtr hwnd);
         if ($ppt) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) }
         if ($powerPointProcess -and !$powerPointProcess.WaitForExit(5000)) { $powerPointProcess.Kill() }
     } elseif ($ppt) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) }
-    Write-Output $work.FullName
+    if ($preserveWorkOnError) {
+        Write-Output $work.FullName
+    } elseif ($work -and (Test-Path -LiteralPath $work.FullName)) {
+        Remove-Item -LiteralPath $work.FullName -Recurse -Force
+    }
 }
