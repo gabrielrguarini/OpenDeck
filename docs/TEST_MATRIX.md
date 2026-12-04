@@ -3,7 +3,7 @@
 | Ensaio | Evidência necessária | Resultado local |
 |---|---|---|
 | Gradients Release x64 | Build e DLL reconhecida em Sources | Operador confirmou que o gradiente abriu e foi exibido no Arena |
-| Presentation, PDF | Abrir e acionar Next, Previous e Go pela interface FFGL | Host de teste confirmou por cor as páginas 1 → 2 → 1 → 2 |
+| Presentation, PDF | Abrir e acionar Next, Previous e Go pela interface FFGL; conferir proporção de página e legibilidade | Host de teste confirmou por cor as páginas 1 → 2 → 1 → 2. O shader Fit agora mapeia a página inteira sem deformá-la; legibilidade no Arena real pendente |
 | Presentation, PPTX | Selecionar arquivo, verificar abertura automática, animações e vídeo com janela transparente | Host FFGL: indicador no primeiro quadro, primeira etapa automática e slide visível em ~5,1 s. Vídeo em movimento (17 imagens distintas). O Next final registrou `end` sem fechar o slideshow nem pedir cópia. Animações do arquivo real ainda precisam de conferência no Arena |
 | Menu e abertura no Arena | Verificar File → Open…, os botões e eventual aparição da janela ao iniciar | A pasta antiga `Presentation` foi removida após fechar o Arena. Os seis arquivos da v3 instalada conferem por SHA-256 e resta uma única Source. Reiniciar o Arena; menu e cursor no clip real pendentes |
 | Preview e duplicação | Dois clips e parâmetros independentes | Pendente |

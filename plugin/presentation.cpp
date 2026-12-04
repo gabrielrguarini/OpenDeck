@@ -35,8 +35,9 @@ void main(){
     }
     vec2 size=vec2(textureSize(frame,0));
     float ratio=aspect*size.y/size.x;
-    vec2 t=(uv-.5)*vec2(min(1.,1./ratio),min(1.,ratio))+.5;
-    color=any(lessThan(t,vec2(0)))||any(greaterThan(t,vec2(1)))?vec4(0):texture(frame,t);
+    vec2 extent=vec2(min(1.,1./ratio),min(1.,ratio));
+    if(any(greaterThan(abs(uv-.5),extent*.5))) color=vec4(0);
+    else color=texture(frame,(uv-.5)/extent+.5);
 })";
 
 struct Session {
