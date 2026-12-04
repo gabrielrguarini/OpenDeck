@@ -1,11 +1,13 @@
 // Run in a fresh output directory. Sample the exact slideshow HWND for 20 s.
 #include <windows.h>
+#include "../include/opendeck-session.h"
 #include <d3d11.h>
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -59,43 +61,91 @@ int wmain(int argc, wchar_t** argv) try {
         handle next{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-next").c_str())};
         handle stop{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-stop").c_str())};
         handle go{OpenEventW(SYNCHRONIZE,FALSE,(std::wstring(argv[2])+L"-go").c_str())};
-        handle map{OpenFileMappingW(FILE_MAP_READ,FALSE,(std::wstring(argv[2])+L"-page").c_str())};
+        handle map{OpenFileMappingW(FILE_MAP_ALL_ACCESS,FALSE,(std::wstring(argv[2])+L"-page").c_str())};
         HANDLE events[]{stop.get(),previous.get(),next.get(),go.get()};
+        auto state=static_cast<OpenDeckSessionState*>(MapViewOfFile(map.get(),FILE_MAP_ALL_ACCESS,0,0,sizeof(OpenDeckSessionState)));
+        if (!state) return 8;
         auto file = Storage::StorageFile::GetFileFromPathAsync(argv[3]).get();
         auto doc = Data::Pdf::PdfDocument::LoadFromFileAsync(file).get();
         unsigned index = 0;
+        InterlockedExchange(&state->currentPage,1);
+        bool needsRender=true;
+        const auto setScroll=[&](float value) {
+            value=(std::max)(0.0f,(std::min)(1.0f,value));
+            InterlockedExchange(&state->scrollMicros,static_cast<LONG>(value*1000000.0f+0.5f));
+        };
         for (;;) {
             auto page = doc.GetPage(index);
             auto size = page.Size();
             auto scale = (std::min)(1920.f/size.Width,1080.f/size.Height);
-            Data::Pdf::PdfPageRenderOptions options;
-            options.DestinationWidth((std::max)(1u,unsigned(size.Width*scale)));
-            options.DestinationHeight((std::max)(1u,unsigned(size.Height*scale)));
-            Storage::Streams::InMemoryRandomAccessStream stream;
-            page.RenderToStreamAsync(stream,options).get();
-            stream.Seek(0);
-            auto decoder = Graphics::Imaging::BitmapDecoder::CreateAsync(stream).get();
-            auto pixels = decoder.GetPixelDataAsync(Graphics::Imaging::BitmapPixelFormat::Bgra8,
-                Graphics::Imaging::BitmapAlphaMode::Straight,Graphics::Imaging::BitmapTransform{},
-                Graphics::Imaging::ExifOrientationMode::IgnoreExifOrientation,
-                Graphics::Imaging::ColorManagementMode::DoNotColorManage).get().DetachPixelData();
-            D3D11_TEXTURE2D_DESC desc{};
-            desc.Width=decoder.PixelWidth(); desc.Height=decoder.PixelHeight();
-            desc.MipLevels=desc.ArraySize=desc.SampleDesc.Count=1;
-            desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
-            D3D11_SUBRESOURCE_DATA data{pixels.data(),desc.Width*4,0};
-            com_ptr<ID3D11Texture2D> texture;
-            check_hresult(device->CreateTexture2D(&desc,&data,texture.put()));
-            if (!sender.SendTexture(texture.get())) return 7;
+            const auto renderWidth=(std::max)(1u,unsigned(size.Width*scale));
+            const auto renderHeight=(std::max)(1u,unsigned(size.Height*scale));
+            if (needsRender) {
+                Data::Pdf::PdfPageRenderOptions options;
+                options.DestinationWidth(renderWidth);
+                options.DestinationHeight(renderHeight);
+                Storage::Streams::InMemoryRandomAccessStream stream;
+                page.RenderToStreamAsync(stream,options).get();
+                stream.Seek(0);
+                auto decoder = Graphics::Imaging::BitmapDecoder::CreateAsync(stream).get();
+                auto pixels = decoder.GetPixelDataAsync(Graphics::Imaging::BitmapPixelFormat::Bgra8,
+                    Graphics::Imaging::BitmapAlphaMode::Straight,Graphics::Imaging::BitmapTransform{},
+                    Graphics::Imaging::ExifOrientationMode::IgnoreExifOrientation,
+                    Graphics::Imaging::ColorManagementMode::DoNotColorManage).get().DetachPixelData();
+                D3D11_TEXTURE2D_DESC desc{};
+                desc.Width=decoder.PixelWidth(); desc.Height=decoder.PixelHeight();
+                desc.MipLevels=desc.ArraySize=desc.SampleDesc.Count=1;
+                desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+                D3D11_SUBRESOURCE_DATA data{pixels.data(),desc.Width*4,0};
+                com_ptr<ID3D11Texture2D> texture;
+                check_hresult(device->CreateTexture2D(&desc,&data,texture.put()));
+                if (!sender.SendTexture(texture.get())) return 7;
+                needsRender=false;
+            }
             auto event=WaitForMultipleObjects(4,events,FALSE,INFINITE);
             if (event==WAIT_OBJECT_0) return 0;
-            if (event==WAIT_OBJECT_0+1 && index>0) --index;
-            if (event==WAIT_OBJECT_0+2 && index+1<doc.PageCount()) ++index;
+            if (event==WAIT_OBJECT_0+1 || event==WAIT_OBJECT_0+2) {
+                const auto outputWidth=(std::max)(1L,InterlockedCompareExchange(&state->outputWidth,0,0));
+                const auto outputHeight=(std::max)(1L,InterlockedCompareExchange(&state->outputHeight,0,0));
+                const auto mode=InterlockedCompareExchange(&state->sizeMode,0,0);
+                const auto zoom=(std::max)(1.0f,(std::min)(4.0f,float(InterlockedCompareExchange(&state->zoomPermille,1000,0))/1000.0f));
+                const float ratio=(float(outputWidth)/float(outputHeight))*size.Height/size.Width;
+                float extentY{};
+                if (mode==0) extentY=float(renderHeight)/float(outputHeight);
+                else if (mode==1) extentY=(std::min)(1.0f,ratio);
+                else extentY=(std::max)(1.0f,ratio);
+                extentY*=zoom;
+                const float scrollRange=(std::max)(0.0f,1.0f-1.0f/extentY);
+                const float scrollStep=0.8f/extentY;
+                float scroll=float(InterlockedCompareExchange(&state->scrollMicros,0,0))/1000000.0f;
+                scroll=(std::min)(scroll,scrollRange);
+                setScroll(scroll);
+                if (event==WAIT_OBJECT_0+1 && scroll>0.0005f) {
+                    setScroll((std::max)(0.0f,scroll-scrollStep));
+                    needsRender=false;
+                } else if (event==WAIT_OBJECT_0+2 && scroll+0.0005f<scrollRange) {
+                    setScroll((std::min)(scrollRange,scroll+scrollStep));
+                    needsRender=false;
+                } else if (event==WAIT_OBJECT_0+1 && index>0) {
+                    --index;
+                    setScroll(0.0f);
+                    InterlockedExchange(&state->currentPage,static_cast<LONG>(index+1));
+                    needsRender=true;
+                } else if (event==WAIT_OBJECT_0+2 && index+1<doc.PageCount()) {
+                    ++index;
+                    setScroll(0.0f);
+                    InterlockedExchange(&state->currentPage,static_cast<LONG>(index+1));
+                    needsRender=true;
+                }
+            }
             if (event==WAIT_OBJECT_0+3) {
-                auto target=static_cast<const LONG*>(MapViewOfFile(map.get(),FILE_MAP_READ,0,0,sizeof(LONG)));
-                if (!target) return 8;
-                if (*target>0 && unsigned(*target)<=doc.PageCount()) index=unsigned(*target)-1;
-                UnmapViewOfFile(target);
+                const auto target=InterlockedExchange(&state->requestedPage,0);
+                if (target>0 && unsigned(target)<=doc.PageCount()) {
+                    index=unsigned(target)-1;
+                    setScroll(0.0f);
+                    InterlockedExchange(&state->currentPage,target);
+                    needsRender=true;
+                }
             }
             if (event==WAIT_FAILED) return 8;
         }

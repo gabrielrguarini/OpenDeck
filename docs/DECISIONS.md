@@ -15,6 +15,8 @@
 
 - Exibir a Source como **OpenDeck** no FFGL e no Arena. Preservar o ID de quatro caracteres `GPs9` para manter a identidade das composições existentes durante a troca do nome visível.
 
+- Para PDF, compartilhar configuração de saída e posição vertical com o helper. **Next** e **Previous** rolam 80% da altura visível enquanto houver conteúdo vertical fora do quadro; ao chegar ao limite, navegam para a página seguinte ou anterior. **Zoom** é um controle de 1× a 4× e, junto com Native/Fill, pode ativar a rolagem. O helper mantém a mesma textura durante a rolagem; o shader desloca a amostragem e evita rasterizar a página de novo a cada clique.
+
 - Ao remover a Source, sinalizar o processo auxiliar, aguardar parada graciosa e encerrar sua árvore de processos por Job Object caso exceda o prazo. Em `DeInitGL`, liberar receptor Spout, shader e quad depois que a thread worker terminar.
 
 - Enviar a textura D3D11 de WGC pelo SpoutDX ligado estaticamente ao executável de ensaio. O modo de amostragem PPM continua disponível no capturador original. A revisão e a licença da dependência estão no [Spout2 oficial](https://github.com/leadedge/Spout2/tree/2bd42d21cd1825b2fd61224d914c555e59545ab5).

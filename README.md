@@ -2,9 +2,9 @@
 
 ## Usar o menu do clip no Arena
 
-Na aba **Sources**, coloque **OpenDeck** em um clip vazio. Abra o painel do clip e escolha **File → Open…**. O mesmo seletor aceita PDF e PPTX locais. **Size Mode** oferece **Native**, **Fit** e **Fill**; **Fit** é o padrão e preserva a página inteira.
+Na aba **Sources**, coloque **OpenDeck** em um clip vazio. Abra o painel do clip e escolha **File → Open…**. O mesmo seletor aceita PDF e PPTX locais. **Size Mode** oferece **Native**, **Fit** e **Fill**; **Fit** é o padrão. **Zoom** vai de 1× a 4×.
 
-- **PDF** abre na primeira página e mantém a proporção da página no modo Fit, sem cortar ou esticar o texto. Use **Previous** e **Next** para navegar. O renderizador de PDF do Windows funciona sem iniciar o Office.
+- **PDF** abre na primeira página e mantém a proporção da página no modo Fit, sem cortar ou esticar o texto. Em **Fill** ou com zoom quando a página ultrapassa o quadro vertical, **Next** rola para baixo e **Previous** para cima, em passos com sobreposição; nas bordas, os botões trocam de página. O renderizador de PDF do Windows funciona sem iniciar o Office.
 - **PPTX** inicia ao escolher o arquivo sempre pelo slide 1; ao trocar o arquivo, a sessão anterior recebe tempo para fechar antes da nova começar. Um indicador aparece enquanto o PowerPoint prepara o primeiro quadro. Se o primeiro slide tiver animação por clique, a primeira etapa começa automaticamente para evitar uma tela vazia. **Next** e **Previous** avançam ou voltam as etapas seguintes. No último slide, **Next** para sem encerrar o PowerPoint. Se não houver outra sessão do PowerPoint aberta, o Arena inicia a sessão oculta e sem botão na barra de tarefas. Uma sessão que já estava aberta permanece intacta; feche-a para testar a abertura oculta. O cursor não é incluído na imagem capturada. O som sai pelo dispositivo de áudio do Windows. Use **Stop** ao sair do clip para encerrar a sessão e o áudio.
 - **Page / Slide** recebe o número da página ou slide a partir de 1. Pressione **Go** para saltar.
 

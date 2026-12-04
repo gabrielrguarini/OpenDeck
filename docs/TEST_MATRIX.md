@@ -3,7 +3,7 @@
 | Ensaio | Evidência necessária | Resultado local |
 |---|---|---|
 | Gradients Release x64 | Build e DLL reconhecida em Sources | Operador confirmou que o gradiente abriu e foi exibido no Arena |
-| OpenDeck, PDF | Abrir e acionar Next, Previous e Go pela interface FFGL; conferir proporção e os modos Native/Fit/Fill | Host de teste confirmou por cor as páginas 1 → 2 → 1 → 2. Fit corrige o mapeamento sem deformar; os três modos e a legibilidade no Arena real ainda precisam de conferência |
+| OpenDeck, PDF | Conferir proporção, Native/Fit/Fill, zoom e rolagem vertical por Next/Previous antes da troca de página | Build adiciona rolagem com sobreposição de 20%; modos, zoom e leitura de página longa no Arena real ainda precisam de conferência |
 | OpenDeck, PPTX | Selecionar e trocar o arquivo; verificar reinício no slide 1, fechamento da sessão anterior, animações, vídeo e janela transparente | Build instalada em 4 de dezembro. Ensaios FFGL anteriores confirmaram abertura automática, vídeo em movimento e Next final sem pedido de cópia. Troca de arquivo e animações reais ainda precisam de conferência no Arena |
 | Menu e abertura no Arena | Verificar File → Open…, Size Mode, o nome e eventual aparição da janela ao iniciar | Os seis arquivos instalados conferem por SHA-256 e resta uma única entrada. Reabrir o Arena para confirmar OpenDeck, os controles e a janela no clip real |
 | Preview e duplicação | Dois clips e parâmetros independentes | Pendente |

@@ -1,9 +1,11 @@
 #include <FFGLSDK.h>
 #include <windows.h>
+#include "../include/opendeck-session.h"
 #include <filesystem>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <mutex>
 #include <thread>
 
@@ -14,14 +16,14 @@ void closeReceiver(void*);
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace {
-enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode };
+enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom };
 std::atomic<unsigned long> serial{0};
-std::atomic<int> sizeMode{1};
+std::atomic<int> sizeMode{1}, zoomPermille{1000};
 const char* vertex = R"(#version 410 core
 layout(location=0) in vec4 p; layout(location=1) in vec2 t;
 out vec2 uv; void main(){gl_Position=p; uv=vec2(t.x,1.-t.y);})";
 const char* fragment = R"(#version 410 core
-uniform sampler2D frame; uniform vec2 outputSize; uniform float sizeMode; uniform float loaded; uniform float seconds; in vec2 uv; out vec4 color;
+uniform sampler2D frame; uniform vec2 outputSize; uniform float sizeMode; uniform float zoom; uniform float scrollPosition; uniform float scrollEnabled; uniform float loaded; uniform float seconds; in vec2 uv; out vec4 color;
 void main(){
     if(loaded<0.5){
         vec2 p=uv-vec2(0.5); float radius=length(p);
@@ -40,13 +42,16 @@ void main(){
     if(sizeMode<.5) extent=size/outputSize;
     else if(sizeMode<1.5) extent=vec2(min(1.,1./ratio),min(1.,ratio));
     else extent=vec2(max(1.,1./ratio),max(1.,ratio));
+    extent*=zoom;
     vec2 sourceUv=(uv-.5)/extent+.5;
+    float scrollRange=max(0.,1.-1./extent.y);
+    sourceUv.y+=scrollEnabled*(scrollPosition-scrollRange*.5);
     color=any(lessThan(sourceUv,vec2(0)))||any(greaterThan(sourceUv,vec2(1)))?vec4(0):texture(frame,sourceUv);
 })";
 
 struct Session {
     HANDLE stop{},prev{},next{},go{},pageMap{},process{},job{};
-    LONG* pageNumber{};
+    OpenDeckSessionState* state{};
     std::wstring name;
     ~Session() {
         if (stop) SetEvent(stop);
@@ -63,7 +68,7 @@ struct Session {
             CloseHandle(job);
         }
         if (process) CloseHandle(process);
-        if (pageNumber) UnmapViewOfFile(pageNumber);
+        if (state) UnmapViewOfFile(state);
         for (auto h : {stop,prev,next,go,pageMap}) if (h) CloseHandle(h);
     }
     bool start(const std::filesystem::path& path) {
@@ -76,9 +81,14 @@ struct Session {
         prev=CreateEventW(nullptr,FALSE,FALSE,(name+L"-prev").c_str());
         next=CreateEventW(nullptr,FALSE,FALSE,(name+L"-next").c_str());
         go=CreateEventW(nullptr,FALSE,FALSE,(name+L"-go").c_str());
-        pageMap=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof(LONG),(name+L"-page").c_str());
-        pageNumber=static_cast<LONG*>(MapViewOfFile(pageMap,FILE_MAP_WRITE,0,0,sizeof(LONG)));
-        if (!stop || !prev || !next || !go || !pageNumber) return false;
+        pageMap=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof(OpenDeckSessionState),(name+L"-page").c_str());
+        state=static_cast<OpenDeckSessionState*>(MapViewOfFile(pageMap,FILE_MAP_WRITE,0,0,sizeof(OpenDeckSessionState)));
+        if (!stop || !prev || !next || !go || !state) return false;
+        InterlockedExchange(&state->currentPage,1);
+        InterlockedExchange(&state->outputWidth,1920);
+        InterlockedExchange(&state->outputHeight,1080);
+        InterlockedExchange(&state->sizeMode,1);
+        InterlockedExchange(&state->zoomPermille,1000);
         std::filesystem::path exe;
         std::wstring args;
         if (!_wcsicmp(path.extension().c_str(),L".pdf")) {
@@ -134,7 +144,9 @@ class Presentation : public CFFGLPlugin {
     std::thread worker;
     std::string file, sender, connected;
     std::string page="1";
+    std::string zoomDisplay="1.0x";
     bool closing=false, playing=false;
+    std::atomic<bool> pdfFile{false};
     unsigned generation=0;
     HANDLE previousEvent{},nextEvent{};
     Session* active{};
@@ -178,6 +190,8 @@ class Presentation : public CFFGLPlugin {
             if (closing) return;
             if (current && seen==generation) {
                 active=current.get();
+                InterlockedExchange(&active->state->sizeMode,sizeMode.load());
+                InterlockedExchange(&active->state->zoomPermille,zoomPermille.load());
                 sender.reserve(current->name.size());
                 for (wchar_t ch : current->name) sender.push_back(static_cast<char>(ch));
                 previousEvent=current->prev;
@@ -199,6 +213,7 @@ public:
         SetParamElementInfo(SizeMode,0,"Native",0.0f);
         SetParamElementInfo(SizeMode,1,"Fit",1.0f);
         SetParamElementInfo(SizeMode,2,"Fill",2.0f);
+        SetParamInfo(Zoom,"Zoom",FF_TYPE_STANDARD,0.0f);
     }
     FFResult InitGL(const FFGLViewportStruct* vp) override {
         if (!shader.Compile(vertex,fragment) || !quad.Initialise()) return FF_FAIL;
@@ -211,16 +226,45 @@ public:
         if (i!=File) return FF_FAIL;
         std::string selected=value?value:"";
         if (file==selected) return FF_SUCCESS;
+        const auto extension=std::filesystem::u8path(selected).extension().string();
+        const bool isPdf=extension.size()==4 && extension[0]=='.' &&
+            (extension[1]=='p' || extension[1]=='P') && (extension[2]=='d' || extension[2]=='D') &&
+            (extension[3]=='f' || extension[3]=='F');
+        pdfFile.store(isPdf);
         file=selected;
         playing=!file.empty();
         sender.clear(); active=nullptr; previousEvent=nextEvent=nullptr; ++generation; wake.notify_one();
         return FF_SUCCESS;
     }
     char* GetTextParameter(unsigned i) override { return i==Page?page.data():(i==File?file.data():nullptr); }
-    float GetFloatParameter(unsigned i) override { return i==SizeMode?float(sizeMode.load()):0.0f; }
+    float GetFloatParameter(unsigned i) override {
+        if (i==SizeMode) return float(sizeMode.load());
+        if (i==Zoom) return float(zoomPermille.load()-1000)/3000.0f;
+        return 0.0f;
+    }
+    char* GetParameterDisplay(unsigned i) override {
+        if (i!=Zoom) return CFFGLPlugin::GetParameterDisplay(i);
+        std::snprintf(zoomDisplay.data(),zoomDisplay.size()+1,"%.1fx",float(zoomPermille.load())/1000.0f);
+        return zoomDisplay.data();
+    }
     FFResult SetFloatParameter(unsigned i,float v) override {
         if (i==SizeMode) {
             sizeMode.store(v<0.5f?0:(v<1.5f?1:2));
+            std::lock_guard lock(mutex);
+            if (active) {
+                InterlockedExchange(&active->state->sizeMode,sizeMode.load());
+                InterlockedExchange(&active->state->scrollMicros,0);
+            }
+            return FF_SUCCESS;
+        }
+        if (i==Zoom) {
+            const float normalized=v<0.0f?0.0f:(v>1.0f?1.0f:v);
+            zoomPermille.store(1000+static_cast<int>(normalized*3000.0f+0.5f));
+            std::lock_guard lock(mutex);
+            if (active) {
+                InterlockedExchange(&active->state->zoomPermille,zoomPermille.load());
+                InterlockedExchange(&active->state->scrollMicros,0);
+            }
             return FF_SUCCESS;
         }
         if (v<.5f) return FF_SUCCESS;
@@ -231,7 +275,8 @@ public:
             char* end=nullptr;
             long target=strtol(page.c_str(),&end,10);
             if (target>0 && *end=='\0') {
-                InterlockedExchange(active->pageNumber,target);
+                InterlockedExchange(&active->state->requestedPage,target);
+                InterlockedExchange(&active->state->scrollMicros,0);
                 SetEvent(active->go);
             }
         }
@@ -244,7 +289,20 @@ public:
     FFResult ProcessOpenGL(ProcessOpenGLStruct*) override {
         std::string target;
         bool loading{};
-        { std::lock_guard lock(mutex); target=sender; loading=playing && !file.empty(); }
+        float scrollPosition{};
+        GLint viewport[4]; glGetIntegerv(GL_VIEWPORT,viewport);
+        {
+            std::lock_guard lock(mutex);
+            target=sender;
+            loading=playing && !file.empty();
+            if (active) {
+                InterlockedExchange(&active->state->outputWidth,std::max(1,viewport[2]));
+                InterlockedExchange(&active->state->outputHeight,std::max(1,viewport[3]));
+                InterlockedExchange(&active->state->sizeMode,sizeMode.load());
+                InterlockedExchange(&active->state->zoomPermille,zoomPermille.load());
+                scrollPosition=float(InterlockedCompareExchange(&active->state->scrollMicros,0,0))/1000000.0f;
+            }
+        }
         if (connected!=target) {
             if (receiver) closeReceiver(receiver);
             receiver=target.empty()?nullptr:openReceiver(target.c_str());
@@ -256,12 +314,14 @@ public:
         ffglex::Scoped2DTextureBinding binding(0);
         const bool received=receiver && bindFrame(receiver);
         if (received || loading) {
-            GLint viewport[4]; glGetIntegerv(GL_VIEWPORT,viewport);
             ffglex::ScopedShaderBinding bind(shader.GetGLID());
             glUniform1f(shader.FindUniform("loaded"),received?1.0f:0.0f);
             glUniform1f(shader.FindUniform("seconds"),std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count());
             glUniform2f(shader.FindUniform("outputSize"),float(std::max(1,viewport[2])),float(std::max(1,viewport[3])));
             glUniform1f(shader.FindUniform("sizeMode"),float(sizeMode.load()));
+            glUniform1f(shader.FindUniform("zoom"),float(zoomPermille.load())/1000.0f);
+            glUniform1f(shader.FindUniform("scrollPosition"),scrollPosition);
+            glUniform1f(shader.FindUniform("scrollEnabled"),pdfFile.load()?1.0f:0.0f);
             quad.Draw();
             if (received) unbindFrame(receiver);
         }

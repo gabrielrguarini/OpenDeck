@@ -10,7 +10,7 @@ Os ensaios FFGL anteriores, na RTX 4060, confirmaram o primeiro quadro em ~5,1 s
 
 A Source **Presentation** foi instalada em `Documents/Resolume Arena/Extra Effects/Presentation`. Os seis arquivos instalados foram conferidos por SHA-256 contra a build. Em um host de teste FFGL na RTX 4060, a DLL anunciou sete parâmetros. O PDF de duas páginas passou pela sequência 1 → 2 → 1 e pelo salto direto à página 2. Com a janela do slideshow transparente, o teste final recebeu 11, 10 e 12 imagens distintas nas três animações e 17 no vídeo. A aparência do menu no Arena após reiniciar e a ausência de uma janela perceptível na abertura ainda precisam de confirmação no host real.
 
-Na build atual, selecionar um arquivo inicia a sessão automaticamente e um novo PPTX começa no slide 1. Size Mode oferece Native, Fit e Fill, com Fit como padrão. O capturador desativa a inclusão do cursor via Windows Graphics Capture; o indicador substitui o quadro escuro enquanto o Office abre. A confirmação visual no clip real e a legibilidade do PDF ainda estão pendentes.
+Na build atual, selecionar um arquivo inicia a sessão automaticamente e um novo PPTX começa no slide 1. Size Mode oferece Native, Fit e Fill, com Fit como padrão. Zoom vai de 1× a 4×. Em PDF cortado verticalmente, Next/Previous rolam antes de mudar de página. A confirmação visual desses controles e da legibilidade no clip real ainda está pendente.
 
 ## Histórico dos ensaios
 
