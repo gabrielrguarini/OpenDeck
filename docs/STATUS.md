@@ -8,6 +8,7 @@ Atualizado em 4 de dezembro de 2026.
 - PDF abre na primeira página. Native/Fit/Fill, zoom e navegação vertical com Previous/Next estão implementados; a navegação de páginas e rolagem foram exercitadas no Arena. A conferência visual de legibilidade em diferentes proporções ainda precisa de uma rodada dedicada.
 - O slider experimental **Page Seek** foi implementado para saltar entre páginas do PDF e slides do PPTX. A atualização do controle e o comportamento no Arena ainda precisam de validação manual.
 - PPTX é reproduzido pelo PowerPoint desktop com animações, vídeo e áudio. O operador confirmou reprodução no Arena mesmo sem foco e confirmou som, vídeo e animação.
+- A arte fornecida `OpenDeck_ Palco Neon de Apresentações.png` está embutida no output vazio e na miniatura estática FFGL; falta validar visualmente esta build no Arena.
 - Há um relato pendente de uma janela do PowerPoint aparecer e minimizar ao abrir um arquivo PPTX específico. O comportamento ainda não foi validado novamente com esse arquivo após as últimas mudanças.
 
 ## Miniatura

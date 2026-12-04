@@ -17,6 +17,7 @@ call "%toolchain%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 set "ff=.deps\ffgl\source\lib"
 set "gl=.deps\spout2\SPOUTSDK\SpoutGL"
 set "glew=.deps\ffgl\deps\glew-2.1.0"
+call powershell -NoProfile -ExecutionPolicy Bypass -File scripts\embed-thumbnail.ps1 || exit /b 1
 if not exist out\source-obj mkdir out\source-obj
 if not exist out\source mkdir out\source
 cl /nologo /MP /MD /LD /O2 /EHsc /std:c++17 /DNOMINMAX /DGLEW_STATIC /DSPOUT_BUILD_STATIC /I"%ff%" /I"%glew%\include" /I"%gl%" /Foout\source-obj\ /Feout\source\PresentationSource.dll plugin\*.cpp "%ff%\ffgl\*.cpp" "%ff%\ffglex\*.cpp" "%gl%\*.cpp" /link /MANIFEST:EMBED /DEF:.deps\ffgl\build\windows\FFGLPlugins.def "%glew%\lib\Release\x64\glew32s.lib" opengl32.lib user32.lib shell32.lib advapi32.lib gdi32.lib winmm.lib d3d11.lib dxgi.lib version.lib winhttp.lib || exit /b 1

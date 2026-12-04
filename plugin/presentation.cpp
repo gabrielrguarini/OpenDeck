@@ -3,6 +3,7 @@
 #include "../include/opendeck-session.h"
 #include "../include/opendeck-thumbnail-http.h"
 #include "../include/opendeck-thumbnail-refresh.h"
+#include "../include/opendeck-idle-thumbnail.h"
 #include <filesystem>
 #include <atomic>
 #include <chrono>
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 void* openReceiver(const char*);
 bool bindFrame(void*);
@@ -29,19 +31,8 @@ const char* vertex = R"(#version 410 core
 layout(location=0) in vec4 p; layout(location=1) in vec2 t;
 out vec2 uv; void main(){gl_Position=p; uv=vec2(t.x,1.-t.y);})";
 const char* fragment = R"(#version 410 core
-uniform sampler2D frame; uniform vec2 outputSize; uniform float sizeMode; uniform float zoom; uniform float scrollPosition; uniform float scrollEnabled; uniform float loaded; uniform float seconds; in vec2 uv; out vec4 color;
+uniform sampler2D frame; uniform vec2 outputSize; uniform float sizeMode; uniform float zoom; uniform float scrollPosition; uniform float scrollEnabled; in vec2 uv; out vec4 color;
 void main(){
-    if(loaded<0.5){
-        vec2 p=uv-vec2(0.5); float radius=length(p);
-        float angle=mod(atan(p.y,p.x)-seconds*2.0+6.2831853,6.2831853);
-        float ring=1.0-smoothstep(0.009,0.02,abs(radius-0.095));
-        float arc=1.0-smoothstep(0.35,1.25,angle);
-        float centerGlow=1.0-smoothstep(0.012,0.023,radius);
-        float glow=clamp(ring*arc+centerGlow,0.0,1.0);
-        vec3 base=mix(vec3(0.055,0.085,0.13),vec3(0.09,0.15,0.22),uv.y);
-        color=vec4(mix(base,vec3(0.25,0.68,0.96),glow),1.0);
-        return;
-    }
     vec2 size=vec2(textureSize(frame,0));
     float ratio=(outputSize.x/outputSize.y)*size.y/size.x;
     vec2 extent;
@@ -54,6 +45,18 @@ void main(){
     sourceUv.y+=scrollEnabled*(scrollPosition-scrollRange*.5);
     color=any(lessThan(sourceUv,vec2(0)))||any(greaterThan(sourceUv,vec2(1)))?vec4(0):texture(frame,sourceUv);
 })";
+
+std::vector<CFFGLColor> makeIdleThumbnailPixels() {
+    std::vector<CFFGLColor> pixels;
+    pixels.reserve(opendeck::idle_thumbnail::width*opendeck::idle_thumbnail::height);
+    for (std::size_t i=0;i<sizeof(opendeck::idle_thumbnail::rgba);i+=4) {
+        pixels.emplace_back(opendeck::idle_thumbnail::rgba[i],opendeck::idle_thumbnail::rgba[i+1],
+            opendeck::idle_thumbnail::rgba[i+2],opendeck::idle_thumbnail::rgba[i+3]);
+    }
+    return pixels;
+}
+CFFGLThumbnailInfo embeddedThumbnail(opendeck::idle_thumbnail::width,opendeck::idle_thumbnail::height,
+    makeIdleThumbnailPixels());
 
 struct Session {
     HANDLE stop{},prev{},next{},go{},pageMap{},process{},job{};
@@ -165,6 +168,7 @@ class Presentation : public CFFGLPlugin {
     HANDLE previousEvent{},nextEvent{};
     Session* active{};
     void* receiver{};
+    GLuint idleTexture{};
     ffglex::FFGLShader shader;
     ffglex::FFGLScreenQuad quad;
 
@@ -248,6 +252,27 @@ public:
     }
     FFResult InitGL(const FFGLViewportStruct* vp) override {
         if (!shader.Compile(vertex,fragment) || !quad.Initialise()) return FF_FAIL;
+        GLint previousTexture{}, previousUnpackAlignment{};
+        glGetIntegerv(GL_UNPACK_ALIGNMENT,&previousUnpackAlignment);
+        {
+            ffglex::ScopedSamplerActivation sampler(0);
+            glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
+            glGenTextures(1,&idleTexture);
+            glBindTexture(GL_TEXTURE_2D,idleTexture);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,opendeck::idle_thumbnail::width,
+                opendeck::idle_thumbnail::height,0,GL_RGBA,GL_UNSIGNED_BYTE,opendeck::idle_thumbnail::rgba);
+            glBindTexture(GL_TEXTURE_2D,previousTexture);
+            glPixelStorei(GL_UNPACK_ALIGNMENT,previousUnpackAlignment);
+        }
+        if (!idleTexture) {
+            shader.FreeGLResources(); quad.Release();
+            return FF_FAIL;
+        }
         worker=std::thread(&Presentation::run,this);
         return CFFGLPlugin::InitGL(vp);
     }
@@ -358,7 +383,6 @@ public:
     }
     FFResult ProcessOpenGL(ProcessOpenGLStruct*) override {
         std::string target;
-        bool loading{};
         float scrollPosition{};
         unsigned renderGeneration{};
         std::uint64_t renderRevision{};
@@ -367,7 +391,6 @@ public:
         {
             std::lock_guard lock(mutex);
             target=sender;
-            loading=playing && !file.empty();
             renderGeneration=generation;
             renderRevision=thumbnailRevision;
             if (active) {
@@ -395,10 +418,9 @@ public:
         ffglex::ScopedSamplerActivation sampler(0);
         ffglex::Scoped2DTextureBinding binding(0);
         const bool received=receiver && bindFrame(receiver);
-        if (received || loading) {
+        if (!received) glBindTexture(GL_TEXTURE_2D,idleTexture);
+        if (received || idleTexture) {
             ffglex::ScopedShaderBinding bind(shader.GetGLID());
-            glUniform1f(shader.FindUniform("loaded"),received?1.0f:0.0f);
-            glUniform1f(shader.FindUniform("seconds"),std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count());
             glUniform2f(shader.FindUniform("outputSize"),float(std::max(1,viewport[2])),float(std::max(1,viewport[3])));
             glUniform1f(shader.FindUniform("sizeMode"),float(sizeMode.load()));
             glUniform1f(shader.FindUniform("zoom"),float(zoomPermille.load())/1000.0f);
@@ -422,6 +444,7 @@ public:
         { std::lock_guard lock(mutex); closing=true; wake.notify_one(); }
         if (worker.joinable()) worker.join();
         if (receiver) { closeReceiver(receiver); receiver=nullptr; }
+        if (idleTexture) { glDeleteTextures(1,&idleTexture); idleTexture=0; }
         shader.FreeGLResources(); quad.Release();
         return FF_SUCCESS;
     }
