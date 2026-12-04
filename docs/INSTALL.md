@@ -15,7 +15,7 @@
 
 ## Miniatura do clip
 
-O OpenDeck tenta atualizar a miniatura do clip selecionado depois de receber o primeiro quadro após uma troca de arquivo. Para isso, envia POST /api/v1/composition/clips/selected/thumbnail/update à REST API local do Arena. O Webserver/REST API deve estar ativo; **REST API Port** define a porta (padrão 8080). O parâmetro 0 desabilita a tentativa. Mantenha selecionado no Arena o clip que contém a Source. A miniatura não é atualizada a cada slide ou página.
+O OpenDeck tenta atualizar a miniatura do clip selecionado depois de receber o primeiro quadro após uma troca de arquivo. Para isso, envia POST /api/v1/composition/clips/selected/thumbnail/update à REST API local do Arena na porta 8080. O Webserver/REST API deve estar ativo. Mantenha selecionado no Arena o clip que contém a Source. A miniatura não é atualizada a cada slide ou página.
 
 Essa atualização automática é opcional e não afeta PDF, PPTX, animações, vídeo ou áudio. Se a REST API estiver desligada ou inacessível, use **Update Thumbnail** no próprio Arena para atualizar a miniatura manualmente. O protocolo FFGL usado pelo plugin não oferece um comando para acionar esse botão do host; a miniatura embutida do FFGL representa o plugin, não o conteúdo dinâmico de cada clip.
 

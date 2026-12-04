@@ -12,7 +12,7 @@ Atualizado em 4 de dezembro de 2026.
 
 ## Miniatura
 
-Após uma troca de arquivo, a Source espera o primeiro quadro e tenta uma atualização da miniatura do clip selecionado pela REST API local do Arena. O parâmetro **REST API Port** usa 8080 por padrão; 0 desabilita a chamada. Isso não atualiza a miniatura a cada slide ou página.
+Após uma troca de arquivo, a Source espera o primeiro quadro e tenta uma atualização da miniatura do clip selecionado pela REST API local do Arena na porta 8080. Isso não atualiza a miniatura a cada slide ou página.
 
 Os testes locais cobrem a chamada HTTP e o controle de uma atualização por arquivo. Ainda falta validar a atualização com o Webserver do Arena ativo e confirmar o uso manual do comando nativo **Update Thumbnail** quando a API estiver desligada. Sem API, a reprodução continua normalmente, mas a atualização automática não acontece.
 

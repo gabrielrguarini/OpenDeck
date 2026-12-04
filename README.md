@@ -10,14 +10,14 @@ OpenDeck é uma Source FFGL para Resolume Arena que abre arquivos PDF e PPTX loc
 
 - **Page - / Page +**: PDF rola a página quando ela excede a altura visível e troca de página no limite. PPTX volta ou avança uma etapa da apresentação.
 - **Page / Slide** e **Go**: saltam para uma página ou slide pelo número, começando em 1.
-- **Page Seek**: slider para percorrer diretamente as páginas do PDF ou slides do PPTX. A posição e a leitura mostram índices de 0 até a última página/slide; ao mudar a página do PDF, a rolagem volta ao topo.
+- **Page Seek**: slider no início dos controles para percorrer as páginas do PDF ou slides do PPTX. A leitura exibe o número inteiro da página/slide atual, começando em 1; ao mudar a página do PDF, a rolagem volta ao topo.
 - **Play / Stop**: inicia ou encerra a sessão.
 - **Size Mode**: Native, Fit (padrão) ou Fill. **Zoom** varia de 1× a 4×.
 - O áudio do PowerPoint sai pelo dispositivo padrão do Windows; não passa pelo mixer do Arena.
 
 ## Miniatura do clip
 
-Depois de trocar o arquivo e receber seu primeiro quadro, o OpenDeck tenta atualizar a miniatura do clip selecionado usando a REST API local do Arena. A chamada ocorre uma vez por troca de arquivo, na porta indicada por **REST API Port** (padrão 8080). Para essa atualização automática, o Webserver/REST API precisa estar ativo e o clip do OpenDeck selecionado.
+Depois de trocar o arquivo e receber seu primeiro quadro, o OpenDeck tenta atualizar a miniatura do clip selecionado usando a REST API local do Arena na porta 8080. A chamada ocorre uma vez por troca de arquivo. Para essa atualização automática, o Webserver/REST API precisa estar ativo e o clip do OpenDeck selecionado.
 
 Essa integração é opcional para a reprodução. Se a API estiver desligada ou a porta for diferente, a miniatura não será atualizada automaticamente. Use o comando **Update Thumbnail** do Arena. O FFGL oferece uma miniatura estática do plugin, mas não uma chamada para acionar esse comando do host. Veja [instalação e detalhes da miniatura](docs/INSTALL.md).
 

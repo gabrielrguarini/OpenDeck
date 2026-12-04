@@ -21,9 +21,10 @@ void closeReceiver(void*);
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace {
-enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom, ThumbnailPort, PageSeek };
+enum Parameter { PageSeek, File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom };
 std::atomic<unsigned long> serial{0};
 std::atomic<int> sizeMode{1}, zoomPermille{1000};
+constexpr std::uint16_t thumbnailApiPort=8080;
 const char* vertex = R"(#version 410 core
 layout(location=0) in vec4 p; layout(location=1) in vec2 t;
 out vec2 uv; void main(){gl_Position=p; uv=vec2(t.x,1.-t.y);})";
@@ -151,13 +152,11 @@ class Presentation : public CFFGLPlugin {
     std::string file, sender, connected;
     std::string page="1";
     std::string zoomDisplay="1.0x";
-    char pageSeekDisplay[32]="0 / 0";
-    std::string thumbnailPortText="8080";
-    std::atomic<std::uint16_t> thumbnailPort{8080};
+    char pageSeekDisplay[16]="1";
     bool closing=false, playing=false;
     bool thumbnailUpdatePending=false;
     unsigned thumbnailUpdateGeneration{};
-    std::uint16_t thumbnailUpdatePort{8080};
+    std::uint16_t thumbnailUpdatePort{thumbnailApiPort};
     std::uint64_t thumbnailRevision{};
     opendeck::ThumbnailRefreshGate thumbnailRefresh;
     std::atomic<bool> pdfFile{false};
@@ -233,6 +232,7 @@ class Presentation : public CFFGLPlugin {
 public:
     Presentation() {
         SetMinInputs(0); SetMaxInputs(0);
+        SetParamInfo(PageSeek,"Page Seek",FF_TYPE_STANDARD,0.0f);
         SetFileParamInfo(File,"File",{"pptx","pdf"},"");
         SetParamInfo(Previous,"Page -",FF_TYPE_EVENT,false);
         SetParamInfo(Next,"Page +",FF_TYPE_EVENT,false);
@@ -245,8 +245,6 @@ public:
         SetParamElementInfo(SizeMode,1,"Fit",1.0f);
         SetParamElementInfo(SizeMode,2,"Fill",2.0f);
         SetParamInfo(Zoom,"Zoom",FF_TYPE_STANDARD,0.0f);
-        SetParamInfo(ThumbnailPort,"REST API Port",FF_TYPE_TEXT,"8080");
-        SetParamInfo(PageSeek,"Page Seek",FF_TYPE_STANDARD,0.0f);
     }
     FFResult InitGL(const FFGLViewportStruct* vp) override {
         if (!shader.Compile(vertex,fragment) || !quad.Initialise()) return FF_FAIL;
@@ -256,20 +254,6 @@ public:
     FFResult SetTextParameter(unsigned i,const char* value) override {
         std::lock_guard lock(mutex);
         if (i==Page) { page=value?value:""; return FF_SUCCESS; }
-        if (i==ThumbnailPort) {
-            const std::string selected=value?value:"";
-            if (selected.empty()) {
-                thumbnailPort.store(0);
-                thumbnailPortText.clear();
-                return FF_SUCCESS;
-            }
-            char* end=nullptr;
-            const auto parsed=std::strtoul(selected.c_str(),&end,10);
-            if (end==selected.c_str() || *end!='\0' || parsed>65535) return FF_FAIL;
-            thumbnailPortText=selected;
-            thumbnailPort.store(static_cast<std::uint16_t>(parsed));
-            return FF_SUCCESS;
-        }
         if (i!=File) return FF_FAIL;
         std::string selected=value?value:"";
         if (file==selected) return FF_SUCCESS;
@@ -289,7 +273,6 @@ public:
     char* GetTextParameter(unsigned i) override {
         if (i==Page) return page.data();
         if (i==File) return file.data();
-        if (i==ThumbnailPort) return thumbnailPortText.data();
         return nullptr;
     }
     float GetFloatParameter(unsigned i) override {
@@ -310,9 +293,8 @@ public:
         }
         if (i==PageSeek) {
             const int count=seekPageCount.load();
-            const int last=(std::max)(0,count-1);
-            const int current=(std::max)(0,(std::min)(last,seekPage.load()));
-            std::snprintf(pageSeekDisplay,sizeof(pageSeekDisplay),"%d / %d",current,last);
+            const int current=count>0?(std::max)(1,(std::min)(count,seekPage.load()+1)):1;
+            std::snprintf(pageSeekDisplay,sizeof(pageSeekDisplay),"%d",current);
             return pageSeekDisplay;
         }
         return CFFGLPlugin::GetParameterDisplay(i);
@@ -380,7 +362,7 @@ public:
         float scrollPosition{};
         unsigned renderGeneration{};
         std::uint64_t renderRevision{};
-        const auto renderThumbnailPort=thumbnailPort.load();
+        const auto renderThumbnailPort=thumbnailApiPort;
         GLint viewport[4]; glGetIntegerv(GL_VIEWPORT,viewport);
         {
             std::lock_guard lock(mutex);
