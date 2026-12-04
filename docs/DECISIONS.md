@@ -11,6 +11,8 @@
 
 - Para preservar proporção no modo Fit, calcular o retângulo da imagem dentro do viewport e converter as coordenadas do viewport para coordenadas da textura dividindo pela extensão exibida. As áreas fora da página ficam pretas; não esticar nem recortar o centro.
 
+- Expor **Size Mode** como opção FFGL com **Native**, **Fit** (padrão) e **Fill**. Native mapeia a textura em escala de um pixel por pixel do viewport e centraliza; Fit mostra a textura inteira com barras; Fill ocupa o viewport e corta proporcionalmente o excesso.
+
 - Ao remover a Source, sinalizar o processo auxiliar, aguardar parada graciosa e encerrar sua árvore de processos por Job Object caso exceda o prazo. Em `DeInitGL`, liberar receptor Spout, shader e quad depois que a thread worker terminar.
 
 - Enviar a textura D3D11 de WGC pelo SpoutDX ligado estaticamente ao executável de ensaio. O modo de amostragem PPM continua disponível no capturador original. A revisão e a licença da dependência estão no [Spout2 oficial](https://github.com/leadedge/Spout2/tree/2bd42d21cd1825b2fd61224d914c555e59545ab5).

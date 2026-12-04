@@ -14,13 +14,14 @@ void closeReceiver(void*);
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace {
-enum Parameter { File, Previous, Next, Play, Stop, Page, Go };
+enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode };
 std::atomic<unsigned long> serial{0};
+std::atomic<int> sizeMode{1};
 const char* vertex = R"(#version 410 core
 layout(location=0) in vec4 p; layout(location=1) in vec2 t;
 out vec2 uv; void main(){gl_Position=p; uv=vec2(t.x,1.-t.y);})";
 const char* fragment = R"(#version 410 core
-uniform sampler2D frame; uniform float aspect; uniform float loaded; uniform float seconds; in vec2 uv; out vec4 color;
+uniform sampler2D frame; uniform vec2 outputSize; uniform float sizeMode; uniform float loaded; uniform float seconds; in vec2 uv; out vec4 color;
 void main(){
     if(loaded<0.5){
         vec2 p=uv-vec2(0.5); float radius=length(p);
@@ -34,10 +35,13 @@ void main(){
         return;
     }
     vec2 size=vec2(textureSize(frame,0));
-    float ratio=aspect*size.y/size.x;
-    vec2 extent=vec2(min(1.,1./ratio),min(1.,ratio));
-    if(any(greaterThan(abs(uv-.5),extent*.5))) color=vec4(0);
-    else color=texture(frame,(uv-.5)/extent+.5);
+    float ratio=(outputSize.x/outputSize.y)*size.y/size.x;
+    vec2 extent;
+    if(sizeMode<.5) extent=size/outputSize;
+    else if(sizeMode<1.5) extent=vec2(min(1.,1./ratio),min(1.,ratio));
+    else extent=vec2(max(1.,1./ratio),max(1.,ratio));
+    vec2 sourceUv=(uv-.5)/extent+.5;
+    color=any(lessThan(sourceUv,vec2(0)))||any(greaterThan(sourceUv,vec2(1)))?vec4(0):texture(frame,sourceUv);
 })";
 
 struct Session {
@@ -191,6 +195,10 @@ public:
         SetParamInfo(Stop,"Stop",FF_TYPE_EVENT,false);
         SetParamInfo(Page,"Page / Slide",FF_TYPE_TEXT,"1");
         SetParamInfo(Go,"Go",FF_TYPE_EVENT,false);
+        SetOptionParamInfo(SizeMode,"Size Mode",3,1.0f);
+        SetParamElementInfo(SizeMode,0,"Native",0.0f);
+        SetParamElementInfo(SizeMode,1,"Fit",1.0f);
+        SetParamElementInfo(SizeMode,2,"Fill",2.0f);
     }
     FFResult InitGL(const FFGLViewportStruct* vp) override {
         if (!shader.Compile(vertex,fragment) || !quad.Initialise()) return FF_FAIL;
@@ -209,8 +217,12 @@ public:
         return FF_SUCCESS;
     }
     char* GetTextParameter(unsigned i) override { return i==Page?page.data():(i==File?file.data():nullptr); }
-    float GetFloatParameter(unsigned) override { return 0; }
+    float GetFloatParameter(unsigned i) override { return i==SizeMode?float(sizeMode.load()):0.0f; }
     FFResult SetFloatParameter(unsigned i,float v) override {
+        if (i==SizeMode) {
+            sizeMode.store(v<0.5f?0:(v<1.5f?1:2));
+            return FF_SUCCESS;
+        }
         if (v<.5f) return FF_SUCCESS;
         std::lock_guard lock(mutex);
         if (i==Previous && previousEvent) SetEvent(previousEvent);
@@ -248,7 +260,8 @@ public:
             ffglex::ScopedShaderBinding bind(shader.GetGLID());
             glUniform1f(shader.FindUniform("loaded"),received?1.0f:0.0f);
             glUniform1f(shader.FindUniform("seconds"),std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count());
-            if (received) glUniform1f(shader.FindUniform("aspect"),float(viewport[2])/std::max(1,viewport[3]));
+            glUniform2f(shader.FindUniform("outputSize"),float(std::max(1,viewport[2])),float(std::max(1,viewport[3])));
+            glUniform1f(shader.FindUniform("sizeMode"),float(sizeMode.load()));
             quad.Draw();
             if (received) unbindFrame(receiver);
         }
