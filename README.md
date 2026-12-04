@@ -8,8 +8,9 @@ OpenDeck é uma Source FFGL para Resolume Arena que abre arquivos PDF e PPTX loc
 2. No parâmetro **File**, selecione um PDF ou PPTX. A reprodução começa quando o primeiro quadro estiver pronto.
 3. Use os controles da Source para navegar e ajustar a imagem.
 
-- **Previous / Next**: PDF rola a página quando ela excede a altura visível e troca de página no limite. PPTX volta ou avança uma etapa da apresentação.
+- **Page - / Page +**: PDF rola a página quando ela excede a altura visível e troca de página no limite. PPTX volta ou avança uma etapa da apresentação.
 - **Page / Slide** e **Go**: saltam para uma página ou slide pelo número, começando em 1.
+- **Page Seek**: slider para percorrer diretamente as páginas do PDF ou slides do PPTX. A posição e a leitura mostram índices de 0 até a última página/slide; ao mudar a página do PDF, a rolagem volta ao topo.
 - **Play / Stop**: inicia ou encerra a sessão.
 - **Size Mode**: Native, Fit (padrão) ou Fill. **Zoom** varia de 1× a 4×.
 - O áudio do PowerPoint sai pelo dispositivo padrão do Windows; não passa pelo mixer do Arena.

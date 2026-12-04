@@ -69,6 +69,7 @@ int wmain(int argc, wchar_t** argv) try {
         auto doc = Data::Pdf::PdfDocument::LoadFromFileAsync(file).get();
         unsigned index = 0;
         InterlockedExchange(&state->currentPage,1);
+        InterlockedExchange(&state->pageCount,static_cast<LONG>(doc.PageCount()));
         bool needsRender=true;
         const auto setScroll=[&](float value) {
             value=(std::max)(0.0f,(std::min)(1.0f,value));

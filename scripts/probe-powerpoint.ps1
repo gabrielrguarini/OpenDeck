@@ -44,7 +44,7 @@ if ($ControlId) {
     try {
         $events = @('stop','prev','next','go') | ForEach-Object { [Threading.EventWaitHandle]::OpenExisting("$ControlId-$_") }
         $pageMap = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting("$ControlId-page")
-        $pageView = $pageMap.CreateViewAccessor(0,4,[IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+        $pageView = $pageMap.CreateViewAccessor(0,12,[IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite)
     } catch { throw }
 } else { $probe = Get-Item -LiteralPath "$output/$program" }
 if (!$work) { $work = New-Item -ItemType Directory -Path "$output/probe-$([guid]::NewGuid())" }
@@ -208,6 +208,11 @@ public static extern bool IsWindow(System.IntPtr hwnd);
         $show = $settings.Run()
         if ($ControlId) { Hide-PowerPointApplicationWindow ([IntPtr]$ppt.HWND) }
         $lastSlide = [int]$deck.Slides.Count
+        function Publish-PageState {
+            $current = [int]$show.View.Slide.SlideIndex
+            $pageView.Write(4,[int]$current)
+            $pageView.Write(8,[int]$lastSlide)
+        }
         function Invoke-PresentationNext {
             $slideIndex = [int]$show.View.Slide.SlideIndex
             $clickIndex = [int]$show.View.GetClickIndex()
@@ -218,6 +223,7 @@ public static extern bool IsWindow(System.IntPtr hwnd);
             return $true
         }
         if ($show.View.CurrentShowPosition -eq 1 -and $show.View.GetClickCount() -gt 0) { $show.View.Next() }
+        if ($ControlId) { Publish-PageState }
         try {
             $hwnd = $show.HWND
             if (!$hwnd) {
@@ -250,15 +256,17 @@ public static extern bool IsWindow(System.IntPtr hwnd);
                 while (!$process.HasExited) {
                     switch ([Threading.WaitHandle]::WaitAny($events,200)) {
                         0 { return }
-                        1 { $show.View.Previous(); "previous,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv" }
+                        1 { $show.View.Previous(); Publish-PageState; "previous,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv" }
                         2 {
                             $result = Invoke-PresentationNext
+                            Publish-PageState
                             $state = if ($result) { 'next' } else { 'end' }
                             "$state,$($show.View.CurrentShowPosition),$($show.View.GetClickIndex())" | Add-Content "$work/navigation.csv"
                         }
                         3 {
                             $target = $pageView.ReadInt32(0)
                             if ($target -ge 1 -and $target -le $deck.Slides.Count) { $show.View.GotoSlide($target) }
+                            Publish-PageState
                         }
                     }
                 }
@@ -333,6 +341,9 @@ public static extern bool IsWindow(System.IntPtr hwnd);
     throw
 } finally {
     Restore-ExistingApplicationWindow
+    if ($pageView) { $pageView.Dispose() }
+    if ($pageMap) { $pageMap.Dispose() }
+    foreach ($eventHandle in $events) { if ($eventHandle) { $eventHandle.Dispose() } }
     if ($ownsPowerPointProcess) {
         if ($ppt) { try { $ppt.Quit() } catch {} }
         if ($ppt) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) }

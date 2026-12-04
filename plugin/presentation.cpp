@@ -9,6 +9,8 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
+#include <cmath>
 #include <mutex>
 #include <thread>
 
@@ -19,7 +21,7 @@ void closeReceiver(void*);
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace {
-enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom, ThumbnailPort };
+enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom, ThumbnailPort, PageSeek };
 std::atomic<unsigned long> serial{0};
 std::atomic<int> sizeMode{1}, zoomPermille{1000};
 const char* vertex = R"(#version 410 core
@@ -87,7 +89,8 @@ struct Session {
         pageMap=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof(OpenDeckSessionState),(name+L"-page").c_str());
         state=static_cast<OpenDeckSessionState*>(MapViewOfFile(pageMap,FILE_MAP_WRITE,0,0,sizeof(OpenDeckSessionState)));
         if (!stop || !prev || !next || !go || !state) return false;
-        InterlockedExchange(&state->currentPage,1);
+        InterlockedExchange(&state->currentPage,0);
+        InterlockedExchange(&state->pageCount,0);
         InterlockedExchange(&state->outputWidth,1920);
         InterlockedExchange(&state->outputHeight,1080);
         InterlockedExchange(&state->sizeMode,1);
@@ -148,6 +151,7 @@ class Presentation : public CFFGLPlugin {
     std::string file, sender, connected;
     std::string page="1";
     std::string zoomDisplay="1.0x";
+    char pageSeekDisplay[32]="0 / 0";
     std::string thumbnailPortText="8080";
     std::atomic<std::uint16_t> thumbnailPort{8080};
     bool closing=false, playing=false;
@@ -157,6 +161,7 @@ class Presentation : public CFFGLPlugin {
     std::uint64_t thumbnailRevision{};
     opendeck::ThumbnailRefreshGate thumbnailRefresh;
     std::atomic<bool> pdfFile{false};
+    std::atomic<int> seekPage{0}, seekPageCount{0};
     unsigned generation=0;
     HANDLE previousEvent{},nextEvent{};
     Session* active{};
@@ -214,6 +219,8 @@ class Presentation : public CFFGLPlugin {
             if (closing) return;
             if (current && seen==generation) {
                 active=current.get();
+                seekPage.store(0);
+                seekPageCount.store(0);
                 InterlockedExchange(&active->state->sizeMode,sizeMode.load());
                 InterlockedExchange(&active->state->zoomPermille,zoomPermille.load());
                 sender.reserve(current->name.size());
@@ -227,8 +234,8 @@ public:
     Presentation() {
         SetMinInputs(0); SetMaxInputs(0);
         SetFileParamInfo(File,"File",{"pptx","pdf"},"");
-        SetParamInfo(Previous,"Previous",FF_TYPE_EVENT,false);
-        SetParamInfo(Next,"Next",FF_TYPE_EVENT,false);
+        SetParamInfo(Previous,"Page -",FF_TYPE_EVENT,false);
+        SetParamInfo(Next,"Page +",FF_TYPE_EVENT,false);
         SetParamInfo(Play,"Play",FF_TYPE_EVENT,false);
         SetParamInfo(Stop,"Stop",FF_TYPE_EVENT,false);
         SetParamInfo(Page,"Page / Slide",FF_TYPE_TEXT,"1");
@@ -239,6 +246,7 @@ public:
         SetParamElementInfo(SizeMode,2,"Fill",2.0f);
         SetParamInfo(Zoom,"Zoom",FF_TYPE_STANDARD,0.0f);
         SetParamInfo(ThumbnailPort,"REST API Port",FF_TYPE_TEXT,"8080");
+        SetParamInfo(PageSeek,"Page Seek",FF_TYPE_STANDARD,0.0f);
     }
     FFResult InitGL(const FFGLViewportStruct* vp) override {
         if (!shader.Compile(vertex,fragment) || !quad.Initialise()) return FF_FAIL;
@@ -270,6 +278,8 @@ public:
             (extension[1]=='p' || extension[1]=='P') && (extension[2]=='d' || extension[2]=='D') &&
             (extension[3]=='f' || extension[3]=='F');
         pdfFile.store(isPdf);
+        seekPage.store(0);
+        seekPageCount.store(0);
         file=selected;
         thumbnailRevision=thumbnailRefresh.fileOpened();
         playing=!file.empty();
@@ -285,14 +295,45 @@ public:
     float GetFloatParameter(unsigned i) override {
         if (i==SizeMode) return float(sizeMode.load());
         if (i==Zoom) return float(zoomPermille.load()-1000)/3000.0f;
+        if (i==PageSeek) {
+            const int count=seekPageCount.load();
+            if (count<=1) return 0.0f;
+            const int current=(std::max)(0,(std::min)(count-1,seekPage.load()));
+            return float(current)/float(count-1);
+        }
         return 0.0f;
     }
     char* GetParameterDisplay(unsigned i) override {
-        if (i!=Zoom) return CFFGLPlugin::GetParameterDisplay(i);
-        std::snprintf(zoomDisplay.data(),zoomDisplay.size()+1,"%.1fx",float(zoomPermille.load())/1000.0f);
-        return zoomDisplay.data();
+        if (i==Zoom) {
+            std::snprintf(zoomDisplay.data(),zoomDisplay.size()+1,"%.1fx",float(zoomPermille.load())/1000.0f);
+            return zoomDisplay.data();
+        }
+        if (i==PageSeek) {
+            const int count=seekPageCount.load();
+            const int last=(std::max)(0,count-1);
+            const int current=(std::max)(0,(std::min)(last,seekPage.load()));
+            std::snprintf(pageSeekDisplay,sizeof(pageSeekDisplay),"%d / %d",current,last);
+            return pageSeekDisplay;
+        }
+        return CFFGLPlugin::GetParameterDisplay(i);
     }
     FFResult SetFloatParameter(unsigned i,float v) override {
+        if (i==PageSeek) {
+            if (!std::isfinite(v)) return FF_SUCCESS;
+            const float normalized=(std::max)(0.0f,(std::min)(1.0f,v));
+            std::lock_guard lock(mutex);
+            if (!active) return FF_SUCCESS;
+            const LONG count=InterlockedCompareExchange(&active->state->pageCount,0,0);
+            if (count<=0) return FF_SUCCESS;
+            const LONG target=1+static_cast<LONG>(normalized*float(count-1)+0.5f);
+            const LONG current=InterlockedCompareExchange(&active->state->currentPage,0,0);
+            if (target!=current) {
+                InterlockedExchange(&active->state->requestedPage,target);
+                InterlockedExchange(&active->state->scrollMicros,0);
+                SetEvent(active->go);
+            }
+            return FF_SUCCESS;
+        }
         if (i==SizeMode) {
             sizeMode.store(v<0.5f?0:(v<1.5f?1:2));
             std::lock_guard lock(mutex);
@@ -327,6 +368,8 @@ public:
         }
         if (i==Play || i==Stop) {
             playing=i==Play && !file.empty();
+            seekPage.store(0);
+            seekPageCount.store(0);
             sender.clear(); active=nullptr; previousEvent=nextEvent=nullptr; ++generation; wake.notify_one();
         }
         return FF_SUCCESS;
@@ -346,11 +389,18 @@ public:
             renderGeneration=generation;
             renderRevision=thumbnailRevision;
             if (active) {
+                const LONG current=InterlockedCompareExchange(&active->state->currentPage,0,0);
+                const LONG count=InterlockedCompareExchange(&active->state->pageCount,0,0);
+                seekPage.store((std::max)(0,current-1));
+                seekPageCount.store((std::max)(0,count));
                 InterlockedExchange(&active->state->outputWidth,std::max(1,viewport[2]));
                 InterlockedExchange(&active->state->outputHeight,std::max(1,viewport[3]));
                 InterlockedExchange(&active->state->sizeMode,sizeMode.load());
                 InterlockedExchange(&active->state->zoomPermille,zoomPermille.load());
                 scrollPosition=float(InterlockedCompareExchange(&active->state->scrollMicros,0,0))/1000000.0f;
+            } else {
+                seekPage.store(0);
+                seekPageCount.store(0);
             }
         }
         if (connected!=target) {

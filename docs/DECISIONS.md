@@ -4,8 +4,9 @@
 
 - A Source é identificada como **OpenDeck** e preserva o ID FFGL GPs9 para manter composições existentes.
 - O parâmetro **File** aceita PDF e PPTX. PDF é renderizado pelo helper Windows; PPTX usa PowerPoint desktop, automação COM e captura WGC/Spout.
-- Os controles implementados são **Previous**, **Next**, **Play**, **Stop**, **Page / Slide**, **Go**, **Size Mode** (Native, Fit, Fill), **Zoom** (1× a 4×) e **REST API Port**.
-- Em PDF, Previous/Next rolam quando a página está cortada verticalmente; na borda, trocam de página. Em PPTX, navegam pelas etapas da apresentação.
+- Os controles implementados são **Page -**, **Page +**, **Play**, **Stop**, **Page / Slide**, **Go**, **Page Seek**, **Size Mode** (Native, Fit, Fill), **Zoom** (1× a 4×) e **REST API Port**.
+- **Page Seek** usa slider FFGL normalizado e expõe a página/slide atual e o índice final em base zero. O salto direto do PDF também retorna a rolagem ao topo.
+- Em PDF, **Page - / Page +** rolam quando a página está cortada verticalmente; na borda, trocam de página. Em PPTX, navegam pelas etapas da apresentação.
 - O áudio do PPTX é produzido pelo dispositivo padrão do Windows e não é roteado pelo mixer do Arena.
 
 ## Atualização de miniatura
