@@ -1,8 +1,8 @@
 # Estado da implementação
 
-## Presentation Source v3
+## OpenDeck
 
-A build x64 atual compilou e foi instalada em 3 de dezembro de 2026 em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. A pasta antiga `Extra Effects/Presentation` foi removida; resta uma única Presentation Source. O ID FFGL da v3 é GPs9 e o auxiliar é `spout-source-v3.exe`. Reinicie o Arena para carregar a instalação atualizada.
+A build x64 atual compilou e foi instalada em 3 de dezembro de 2026 em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. A pasta antiga `Extra Effects/Presentation` foi removida; resta uma única entrada, agora nomeada OpenDeck. O ID FFGL continua GPs9 para preservar composições existentes; o auxiliar é `spout-source-v3.exe`. Reinicie o Arena para carregar a instalação atualizada.
 
 No host FFGL da RTX 4060, o indicador apareceu no primeiro quadro, a primeira etapa por clique começou automaticamente e o primeiro slide ficou visível em ~5,1 s. O vídeo sintético mudou em 17 quadros. O Next extra no último slide registrou `end` sem fechar o slideshow nem abrir pedido de salvamento. Ao remover a Source, o ensaio não deixou PowerPoint nem emissor Spout em execução. Uma sessão aberta foi inspecionada após três avanços: `screenClass` e `PPTFrameClass` tinham alpha 0, `toolwindow=true` e `appwindow=false`. A ativação COM repete por até 15 s após erro RPC transitório. Ainda falta conferir cursor e animações do arquivo real no Arena.
 

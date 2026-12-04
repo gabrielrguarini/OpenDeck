@@ -275,6 +275,6 @@ public:
         return FF_SUCCESS;
     }
 };
-CFFGLPluginInfo info(PluginFactory<Presentation>,"GPs9","Presentation Source v3",2,1,0,1,FF_SOURCE,
-    "Local PDF and PowerPoint slideshow","Presentation Source");
+CFFGLPluginInfo info(PluginFactory<Presentation>,"GPs9","OpenDeck",2,1,0,1,FF_SOURCE,
+    "Local PDF and PowerPoint slideshow","OpenDeck");
 }

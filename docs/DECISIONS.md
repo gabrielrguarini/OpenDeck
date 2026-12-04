@@ -13,6 +13,8 @@
 
 - Expor **Size Mode** como opção FFGL com **Native**, **Fit** (padrão) e **Fill**. Native mapeia a textura em escala de um pixel por pixel do viewport e centraliza; Fit mostra a textura inteira com barras; Fill ocupa o viewport e corta proporcionalmente o excesso.
 
+- Exibir a Source como **OpenDeck** no FFGL e no Arena. Preservar o ID de quatro caracteres `GPs9` para manter a identidade das composições existentes durante a troca do nome visível.
+
 - Ao remover a Source, sinalizar o processo auxiliar, aguardar parada graciosa e encerrar sua árvore de processos por Job Object caso exceda o prazo. Em `DeInitGL`, liberar receptor Spout, shader e quad depois que a thread worker terminar.
 
 - Enviar a textura D3D11 de WGC pelo SpoutDX ligado estaticamente ao executável de ensaio. O modo de amostragem PPM continua disponível no capturador original. A revisão e a licença da dependência estão no [Spout2 oficial](https://github.com/leadedge/Spout2/tree/2bd42d21cd1825b2fd61224d914c555e59545ab5).
