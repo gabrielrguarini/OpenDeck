@@ -2,7 +2,7 @@ name: OpenDeck CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "dev-$($env:GITHUB_SHA.Substring(0, 12))"
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v', '' }
           .\scripts\package-release.ps1 -Version $version
 
       - name: Upload release ZIP
@@ -45,3 +45,25 @@ jobs:
           path: out/release/*.zip
           if-no-files-found: error
           retention-days: 30
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: OpenDeck-win-x64-${{ github.sha }}
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: dist/OpenDeck-*.zip
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

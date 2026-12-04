@@ -19,6 +19,6 @@
 
 - O helper PDF usa APIs do Windows. O helper PPTX usa PowerPoint desktop via PowerShell STA e captura WGC com Spout2.
 - Revisões e licenças das dependências são verificadas por **scripts/build-source.cmd** e incluídas no pacote.
-- A CI usa Windows x64, compila os testes e a Source e armazena um ZIP como artefato. A publicação de uma GitHub Release é uma ação separada.
+- A CI usa Windows x64, compila os testes e a Source e armazena um ZIP como artefato em pushes para main. Em tags v*, um job com permissão contents:write baixa o ZIP e cria a GitHub Release.
 
 Referências: [Webserver e REST API do Arena](https://resolume.com/support/en/restapi), [API do Arena](https://resolume.com/docs/restapi/), [cabeçalho de thumbnails do SDK FFGL fixado](https://github.com/resolume/ffgl/blob/5b6e07840277df9ec35a228b9eb067636316350f/source/lib/ffgl/FFGLThumbnailInfo.h).

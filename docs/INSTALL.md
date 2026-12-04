@@ -25,4 +25,8 @@ Consulte a documentação da [configuração do Webserver](https://resolume.com/
 
 Com MSVC v143 e Windows SDK instalados, rode **scripts/test.cmd**, **scripts/build-source.cmd** e **scripts/package-release.ps1** com a versão desejada.
 
-O ZIP aparece em out\release. O GitHub Actions executa testes, build e empacotamento em Windows x64. O artefato fica disponível na execução do workflow; a publicação de uma release não é automática.
+O ZIP aparece em out\release. O GitHub Actions executa testes, build e empacotamento em Windows x64. Pushes para main deixam um artefato temporário na execução do workflow. Push de uma tag no formato v* cria uma GitHub Release e anexa o ZIP.
+
+## Licença
+
+OpenDeck usa PolyForm Noncommercial 1.0.0. O uso, modificação e redistribuição só são concedidos para fins não comerciais; uso comercial requer autorização separada do titular. O arquivo LICENSE.txt está incluído no ZIP. Os avisos de licença de FFGL, GLEW e Spout também acompanham o pacote.

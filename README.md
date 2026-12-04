@@ -22,4 +22,8 @@ Essa integração é opcional para a reprodução. Se a API estiver desligada ou
 
 ## Build e CI
 
-Com MSVC v143 e Windows SDK, execute **scripts/test.cmd** e **scripts/build-source.cmd**. Para criar um ZIP, execute **scripts/package-release.ps1** com uma versão. O workflow [OpenDeck CI](.github/workflows/ci.yml) testa, compila e publica o ZIP como artefato do GitHub Actions.
+Com MSVC v143 e Windows SDK, execute **scripts/test.cmd** e **scripts/build-source.cmd**. Para criar um ZIP, execute **scripts/package-release.ps1** com uma versão. O workflow [OpenDeck CI](.github/workflows/ci.yml) testa e compila em pushes para **main**. Esses pushes geram um artefato temporário; enviar uma tag **v0.1.0** executa o mesmo build e publica o ZIP em **Releases**.
+
+## Licença
+
+O código do OpenDeck é disponibilizado sob a [PolyForm Noncommercial License 1.0.0](LICENSE). Ela permite uso, alteração e distribuição para fins não comerciais; uso comercial exige autorização/licença separada. As dependências mantêm suas próprias licenças, incluídas no pacote. Este projeto tem código-fonte público, mas a licença não concede uso comercial.

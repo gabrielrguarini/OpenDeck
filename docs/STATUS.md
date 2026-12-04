@@ -19,7 +19,9 @@ Os testes locais cobrem a chamada HTTP e o controle de uma atualização por arq
 
 - **scripts/test.cmd**: testes do gate de atualização e cliente HTTP contra servidor local; passou em Windows x64.
 - **scripts/build-source.cmd**: compilou a DLL e o helper em Windows x64. O linker emitiu LNK4098, mas terminou com sucesso.
-- **scripts/package-release.ps1**: gera o ZIP de instalação com os sete arquivos necessários.
-- **.github/workflows/ci.yml**: workflow de testes, build e artefato ZIP em windows-2022. O workflow está preparado, mas ainda não executou no GitHub porque este checkout não tem remote configurado.
+- **scripts/package-release.ps1**: gera o ZIP de instalação com os oito arquivos necessários, incluindo a licença OpenDeck e as licenças das dependências.
+- **.github/workflows/ci.yml**: testa e compila em pushes para main; em tags v*, publica o ZIP em uma GitHub Release após o build.
+
+O projeto adotou PolyForm Noncommercial 1.0.0 para o código OpenDeck; o instalador leva esse arquivo junto com as licenças das dependências. Uso comercial não está concedido.
 
 Consulte [a matriz de validação](TEST_MATRIX.md) e [as instruções de instalação](INSTALL.md).

@@ -14,6 +14,7 @@ $required = @(
     'spout-source-v3.exe',
     'probe-powerpoint.ps1',
     'README.txt',
+    'LICENSE.txt',
     'FFGL-LICENSE.txt',
     'GLEW-LICENSE.txt',
     'Spout-LICENSE.txt'

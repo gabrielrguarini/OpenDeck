@@ -11,4 +11,4 @@
 | Thumbnail com API ativa | Abrir PDF e PPTX com o clip selecionado e REST API ativa; verificar uma atualização por arquivo | Pendente no Arena real |
 | Thumbnail sem API | Usar **Update Thumbnail** nativo do Arena | Pendente de confirmação manual; o plugin não invoca esse comando pelo FFGL |
 | Encerramento | Remover a Source e conferir encerramento dos auxiliares | Ensaio anterior terminou sem processos PowerPoint ou helper remanescentes |
-| CI GitHub | Executar workflow e obter ZIP de artefato | Workflow configurado; ainda sem execução remota porque não há remote neste checkout |
+| CI GitHub | Push para main, testes, build e artefato; tag v* e Release com ZIP | Configurado; cada execução fica registrada no GitHub Actions |
