@@ -1,6 +1,7 @@
 # Estado da implementação
 
 ## OpenDeck
+Em 4 de dezembro, o helper foi atualizado para remover temporariamente da barra a janela principal quando o OpenDeck reutiliza um PowerPoint já aberto e restaurar o estilo original ao parar. O arquivo instalado confere por SHA-256 e passou pela análise de sintaxe do PowerShell; falta confirmar a troca PDF → PPTX no Arena.
 
 A build x64 atual compilou e foi instalada em 4 de dezembro de 2026 em `Documents/Resolume Arena/Extra Effects/Presentation Source v3`. Os seis arquivos conferem por SHA-256. A pasta antiga `Extra Effects/Presentation` foi removida; resta uma única entrada, nomeada OpenDeck pela metadata FFGL. O ID FFGL continua GPs9 para preservar composições existentes; o auxiliar é `spout-source-v3.exe`. Reabra o Arena para carregar o nome e os controles atualizados.
 

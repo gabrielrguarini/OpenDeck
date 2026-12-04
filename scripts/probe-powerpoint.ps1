@@ -53,7 +53,24 @@ $deck = $null
 $show = $null
 $powerPointProcess = $null
 $ownsPowerPointProcess = $false
+$applicationWindowState = $null
 $path = Join-Path $work.FullName "$($work.Name).pptx"
+function Restore-ExistingApplicationWindow {
+    if (!$script:applicationWindowState) { return }
+    $stateToRestore = $script:applicationWindowState
+    if (![Presentation.Window]::IsWindow($stateToRestore.Handle)) {
+        $script:applicationWindowState = $null
+        return
+    }
+    try {
+        [void][Presentation.Window]::SetWindowLongPtr($stateToRestore.Handle,-20,[IntPtr]$stateToRestore.Style)
+        if ($stateToRestore.WasLayered) {
+            [void][Presentation.Window]::SetLayeredWindowAttributes($stateToRestore.Handle,$stateToRestore.ColorKey,$stateToRestore.Alpha,$stateToRestore.LayerFlags)
+        }
+        [void][Presentation.Window]::SetWindowPos($stateToRestore.Handle,[IntPtr]::Zero,0,0,0,0,0x37)
+        $script:applicationWindowState = $null
+    } catch { Write-Warning $_ }
+}
 try {
     if ($ControlId) {
         Add-Type -Namespace Presentation -Name Window -MemberDefinition @'
@@ -69,6 +86,8 @@ public static extern System.IntPtr SetWindowLongPtr(System.IntPtr hwnd,int index
 public static extern bool SetWindowPos(System.IntPtr hwnd,System.IntPtr after,int x,int y,int width,int height,uint flags);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool SetLayeredWindowAttributes(System.IntPtr hwnd,uint key,byte alpha,uint flags);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool GetLayeredWindowAttributes(System.IntPtr hwnd,out uint key,out byte alpha,out uint flags);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern bool IsWindow(System.IntPtr hwnd);
 '@
@@ -111,6 +130,26 @@ public static extern bool IsWindow(System.IntPtr hwnd);
         if (!$ppt.Visible) { $ppt.Visible = -1 }
         $applicationWindow = [IntPtr]$ppt.HWND
         if (!$applicationWindow) { throw 'A janela do PowerPoint não foi criada' }
+        $null = Set-TransparentToolWindow $applicationWindow
+    } elseif ($ControlId) {
+        $applicationWindow = [IntPtr]$ppt.HWND
+        if (!$applicationWindow) { throw 'Janela principal do PowerPoint nao encontrada' }
+        $applicationStyle = [Presentation.Window]::GetWindowLongPtr($applicationWindow,-20).ToInt64()
+        $applicationWasLayered = ($applicationStyle -band 0x80000) -ne 0
+        $applicationColorKey = [uint32]0
+        $applicationAlpha = [byte]255
+        $applicationLayerFlags = [uint32]0
+        if ($applicationWasLayered -and ![Presentation.Window]::GetLayeredWindowAttributes($applicationWindow,[ref]$applicationColorKey,[ref]$applicationAlpha,[ref]$applicationLayerFlags)) {
+            throw 'Nao foi possivel preservar o estilo da janela do PowerPoint'
+        }
+        $applicationWindowState = [pscustomobject]@{
+            Handle = $applicationWindow
+            Style = $applicationStyle
+            WasLayered = $applicationWasLayered
+            ColorKey = $applicationColorKey
+            Alpha = $applicationAlpha
+            LayerFlags = $applicationLayerFlags
+        }
         $null = Set-TransparentToolWindow $applicationWindow
     }
     if ($Presentation) {
@@ -261,6 +300,7 @@ public static extern bool IsWindow(System.IntPtr hwnd);
             }
         } finally {
             try { $show.View.Exit() } catch { Write-Warning $_ }
+            Restore-ExistingApplicationWindow
             if ($show) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($show); $show=$null }
             if ($null -ne $style -and [Presentation.Window]::IsWindow($hw)) { [void][Presentation.Window]::SetWindowLongPtr($hw,-20,[IntPtr]$style) }
             if ($Arena -and $process -and !$process.WaitForExit(3000)) { $process.Kill() }
@@ -276,6 +316,7 @@ public static extern bool IsWindow(System.IntPtr hwnd);
     }
     throw
 } finally {
+    Restore-ExistingApplicationWindow
     if ($ownsPowerPointProcess) {
         if ($ppt) { try { $ppt.Quit() } catch {} }
         if ($ppt) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ppt) }
