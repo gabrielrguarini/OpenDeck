@@ -53,23 +53,25 @@ $deck = $null
 $show = $null
 $powerPointProcess = $null
 $ownsPowerPointProcess = $false
-$applicationWindowState = $null
+$applicationWindowStates = @()
 $path = Join-Path $work.FullName "$($work.Name).pptx"
 function Restore-ExistingApplicationWindow {
-    if (!$script:applicationWindowState) { return }
-    $stateToRestore = $script:applicationWindowState
-    if (![Presentation.Window]::IsWindow($stateToRestore.Handle)) {
-        $script:applicationWindowState = $null
-        return
-    }
-    try {
-        [void][Presentation.Window]::SetWindowLongPtr($stateToRestore.Handle,-20,[IntPtr]$stateToRestore.Style)
-        if ($stateToRestore.WasLayered) {
-            [void][Presentation.Window]::SetLayeredWindowAttributes($stateToRestore.Handle,$stateToRestore.ColorKey,$stateToRestore.Alpha,$stateToRestore.LayerFlags)
+    if (!$script:applicationWindowStates.Count) { return }
+    $remainingStates = @()
+    foreach ($stateToRestore in $script:applicationWindowStates) {
+        if (![Presentation.Window]::IsWindow($stateToRestore.Handle)) { continue }
+        try {
+            [void][Presentation.Window]::SetWindowLongPtr($stateToRestore.Handle,-20,[IntPtr]$stateToRestore.Style)
+            if ($stateToRestore.WasLayered) {
+                [void][Presentation.Window]::SetLayeredWindowAttributes($stateToRestore.Handle,$stateToRestore.ColorKey,$stateToRestore.Alpha,$stateToRestore.LayerFlags)
+            }
+            [void][Presentation.Window]::SetWindowPos($stateToRestore.Handle,[IntPtr]::Zero,0,0,0,0,0x37)
+        } catch {
+            Write-Warning $_
+            $remainingStates += $stateToRestore
         }
-        [void][Presentation.Window]::SetWindowPos($stateToRestore.Handle,[IntPtr]::Zero,0,0,0,0,0x37)
-        $script:applicationWindowState = $null
-    } catch { Write-Warning $_ }
+    }
+    $script:applicationWindowStates = $remainingStates
 }
 try {
     if ($ControlId) {
@@ -99,6 +101,34 @@ public static extern bool IsWindow(System.IntPtr hwnd);
             if (![Presentation.Window]::SetLayeredWindowAttributes($windowHandle,0,0,2)) { throw 'Falha ao tornar a janela transparente' }
             if (![Presentation.Window]::SetWindowPos($windowHandle,[IntPtr]::Zero,0,0,0,0,0x37)) { throw 'Falha ao atualizar a janela técnica' }
         }
+        function Hide-PowerPointApplicationWindow([IntPtr]$windowHandle) {
+            if (!$windowHandle) { return }
+            if (!$script:ownsPowerPointProcess) {
+                $alreadySaved = $false
+                foreach ($savedState in $script:applicationWindowStates) {
+                    if ($savedState.Handle -eq $windowHandle) { $alreadySaved = $true; break }
+                }
+                if (!$alreadySaved) {
+                    $windowStyle = [Presentation.Window]::GetWindowLongPtr($windowHandle,-20).ToInt64()
+                    $wasLayered = ($windowStyle -band 0x80000) -ne 0
+                    $colorKey = [uint32]0
+                    $alpha = [byte]255
+                    $layerFlags = [uint32]0
+                    if ($wasLayered -and ![Presentation.Window]::GetLayeredWindowAttributes($windowHandle,[ref]$colorKey,[ref]$alpha,[ref]$layerFlags)) {
+                        throw 'Nao foi possivel preservar o estilo da janela do PowerPoint'
+                    }
+                    $script:applicationWindowStates += [pscustomobject]@{
+                        Handle = $windowHandle
+                        Style = $windowStyle
+                        WasLayered = $wasLayered
+                        ColorKey = $colorKey
+                        Alpha = $alpha
+                        LayerFlags = $layerFlags
+                    }
+                }
+            }
+            $null = Set-TransparentToolWindow $windowHandle
+        }
         $existingPowerPoint = @(Get-Process POWERPNT -ErrorAction SilentlyContinue)
         if (!$existingPowerPoint.Count) {
             $clsid = 'HKEY_CLASSES_ROOT\CLSID\{91493441-5A91-11CF-8700-00AA0060263B}\LocalServer32'
@@ -126,31 +156,15 @@ public static extern bool IsWindow(System.IntPtr hwnd);
     }
     if ($ownsPowerPointProcess) {
         $applicationWindow = [IntPtr]$ppt.HWND
-        if ($applicationWindow) { $null = Set-TransparentToolWindow $applicationWindow }
+        if ($applicationWindow) { Hide-PowerPointApplicationWindow $applicationWindow }
         if (!$ppt.Visible) { $ppt.Visible = -1 }
         $applicationWindow = [IntPtr]$ppt.HWND
-        if (!$applicationWindow) { throw 'A janela do PowerPoint não foi criada' }
-        $null = Set-TransparentToolWindow $applicationWindow
+        if (!$applicationWindow) { throw 'A janela do PowerPoint nao foi criada' }
+        Hide-PowerPointApplicationWindow $applicationWindow
     } elseif ($ControlId) {
         $applicationWindow = [IntPtr]$ppt.HWND
         if (!$applicationWindow) { throw 'Janela principal do PowerPoint nao encontrada' }
-        $applicationStyle = [Presentation.Window]::GetWindowLongPtr($applicationWindow,-20).ToInt64()
-        $applicationWasLayered = ($applicationStyle -band 0x80000) -ne 0
-        $applicationColorKey = [uint32]0
-        $applicationAlpha = [byte]255
-        $applicationLayerFlags = [uint32]0
-        if ($applicationWasLayered -and ![Presentation.Window]::GetLayeredWindowAttributes($applicationWindow,[ref]$applicationColorKey,[ref]$applicationAlpha,[ref]$applicationLayerFlags)) {
-            throw 'Nao foi possivel preservar o estilo da janela do PowerPoint'
-        }
-        $applicationWindowState = [pscustomobject]@{
-            Handle = $applicationWindow
-            Style = $applicationStyle
-            WasLayered = $applicationWasLayered
-            ColorKey = $applicationColorKey
-            Alpha = $applicationAlpha
-            LayerFlags = $applicationLayerFlags
-        }
-        $null = Set-TransparentToolWindow $applicationWindow
+        Hide-PowerPointApplicationWindow $applicationWindow
     }
     if ($Presentation) {
         $path = $inputFile.FullName
@@ -185,12 +199,14 @@ public static extern bool IsWindow(System.IntPtr hwnd);
         $ppt.AutomationSecurity = 3 # msoAutomationSecurityForceDisable
         $deck = $ppt.Presentations.Open($path,-1,0,0)
     } finally { $ppt.AutomationSecurity = $previousSecurity }
+    if ($ControlId) { Hide-PowerPointApplicationWindow ([IntPtr]$ppt.HWND) }
     try {
         $settings = $deck.SlideShowSettings
         $settings.ShowType = if ($ControlId) { 1 } else { 2 }
         $settings.StartingSlide = 1
         $settings.EndingSlide = $deck.Slides.Count
         $show = $settings.Run()
+        if ($ControlId) { Hide-PowerPointApplicationWindow ([IntPtr]$ppt.HWND) }
         $lastSlide = [int]$deck.Slides.Count
         function Invoke-PresentationNext {
             $slideIndex = [int]$show.View.Slide.SlideIndex
