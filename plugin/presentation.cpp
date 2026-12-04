@@ -1,11 +1,14 @@
 #include <FFGLSDK.h>
 #include <windows.h>
 #include "../include/opendeck-session.h"
+#include "../include/opendeck-thumbnail-http.h"
+#include "../include/opendeck-thumbnail-refresh.h"
 #include <filesystem>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -16,7 +19,7 @@ void closeReceiver(void*);
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 namespace {
-enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom };
+enum Parameter { File, Previous, Next, Play, Stop, Page, Go, SizeMode, Zoom, ThumbnailPort };
 std::atomic<unsigned long> serial{0};
 std::atomic<int> sizeMode{1}, zoomPermille{1000};
 const char* vertex = R"(#version 410 core
@@ -145,7 +148,14 @@ class Presentation : public CFFGLPlugin {
     std::string file, sender, connected;
     std::string page="1";
     std::string zoomDisplay="1.0x";
+    std::string thumbnailPortText="8080";
+    std::atomic<std::uint16_t> thumbnailPort{8080};
     bool closing=false, playing=false;
+    bool thumbnailUpdatePending=false;
+    unsigned thumbnailUpdateGeneration{};
+    std::uint16_t thumbnailUpdatePort{8080};
+    std::uint64_t thumbnailRevision{};
+    opendeck::ThumbnailRefreshGate thumbnailRefresh;
     std::atomic<bool> pdfFile{false};
     unsigned generation=0;
     HANDLE previousEvent{},nextEvent{};
@@ -159,8 +169,22 @@ class Presentation : public CFFGLPlugin {
         unsigned seen=0;
         std::unique_ptr<Session> current;
         for (;;) {
-            wake.wait_for(lock,std::chrono::milliseconds(100),[&]{return closing || seen!=generation;});
+            wake.wait_for(lock,std::chrono::milliseconds(100),[&]{return closing || seen!=generation || thumbnailUpdatePending;});
             if (closing) return;
+            if (thumbnailUpdatePending) {
+                const auto requestGeneration=thumbnailUpdateGeneration;
+                const auto requestPort=thumbnailUpdatePort;
+                thumbnailUpdatePending=false;
+                lock.unlock();
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                lock.lock();
+                if (closing) return;
+                if (requestGeneration!=generation) continue;
+                lock.unlock();
+                opendeck::refreshSelectedClipThumbnail(requestPort);
+                lock.lock();
+                continue;
+            }
             if (seen==generation) {
                 if (current && current->finished()) {
                     previousEvent=nextEvent=nullptr;
@@ -214,6 +238,7 @@ public:
         SetParamElementInfo(SizeMode,1,"Fit",1.0f);
         SetParamElementInfo(SizeMode,2,"Fill",2.0f);
         SetParamInfo(Zoom,"Zoom",FF_TYPE_STANDARD,0.0f);
+        SetParamInfo(ThumbnailPort,"REST API Port",FF_TYPE_TEXT,"8080");
     }
     FFResult InitGL(const FFGLViewportStruct* vp) override {
         if (!shader.Compile(vertex,fragment) || !quad.Initialise()) return FF_FAIL;
@@ -223,6 +248,20 @@ public:
     FFResult SetTextParameter(unsigned i,const char* value) override {
         std::lock_guard lock(mutex);
         if (i==Page) { page=value?value:""; return FF_SUCCESS; }
+        if (i==ThumbnailPort) {
+            const std::string selected=value?value:"";
+            if (selected.empty()) {
+                thumbnailPort.store(0);
+                thumbnailPortText.clear();
+                return FF_SUCCESS;
+            }
+            char* end=nullptr;
+            const auto parsed=std::strtoul(selected.c_str(),&end,10);
+            if (end==selected.c_str() || *end!='\0' || parsed>65535) return FF_FAIL;
+            thumbnailPortText=selected;
+            thumbnailPort.store(static_cast<std::uint16_t>(parsed));
+            return FF_SUCCESS;
+        }
         if (i!=File) return FF_FAIL;
         std::string selected=value?value:"";
         if (file==selected) return FF_SUCCESS;
@@ -232,11 +271,17 @@ public:
             (extension[3]=='f' || extension[3]=='F');
         pdfFile.store(isPdf);
         file=selected;
+        thumbnailRevision=thumbnailRefresh.fileOpened();
         playing=!file.empty();
         sender.clear(); active=nullptr; previousEvent=nextEvent=nullptr; ++generation; wake.notify_one();
         return FF_SUCCESS;
     }
-    char* GetTextParameter(unsigned i) override { return i==Page?page.data():(i==File?file.data():nullptr); }
+    char* GetTextParameter(unsigned i) override {
+        if (i==Page) return page.data();
+        if (i==File) return file.data();
+        if (i==ThumbnailPort) return thumbnailPortText.data();
+        return nullptr;
+    }
     float GetFloatParameter(unsigned i) override {
         if (i==SizeMode) return float(sizeMode.load());
         if (i==Zoom) return float(zoomPermille.load()-1000)/3000.0f;
@@ -290,11 +335,16 @@ public:
         std::string target;
         bool loading{};
         float scrollPosition{};
+        unsigned renderGeneration{};
+        std::uint64_t renderRevision{};
+        const auto renderThumbnailPort=thumbnailPort.load();
         GLint viewport[4]; glGetIntegerv(GL_VIEWPORT,viewport);
         {
             std::lock_guard lock(mutex);
             target=sender;
             loading=playing && !file.empty();
+            renderGeneration=generation;
+            renderRevision=thumbnailRevision;
             if (active) {
                 InterlockedExchange(&active->state->outputWidth,std::max(1,viewport[2]));
                 InterlockedExchange(&active->state->outputHeight,std::max(1,viewport[3]));
@@ -324,6 +374,15 @@ public:
             glUniform1f(shader.FindUniform("scrollEnabled"),pdfFile.load()?1.0f:0.0f);
             quad.Draw();
             if (received) unbindFrame(receiver);
+        }
+        if (received && renderThumbnailPort && thumbnailRefresh.firstFrameReady(renderRevision)) {
+            std::lock_guard lock(mutex);
+            if (!closing && generation==renderGeneration && thumbnailRevision==renderRevision) {
+                thumbnailUpdateGeneration=renderGeneration;
+                thumbnailUpdatePort=renderThumbnailPort;
+                thumbnailUpdatePending=true;
+                wake.notify_one();
+            }
         }
         return FF_SUCCESS;
     }
