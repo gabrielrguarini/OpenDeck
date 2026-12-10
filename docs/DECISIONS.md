@@ -7,6 +7,7 @@
 - Os controles implementados são **Page Seek**, **File**, **Page -**, **Page +**, **Play**, **Stop**, **Page / Slide**, **Go**, **Size Mode** (Native, Fit, Fill) e **Zoom** (1× a 4×). A integração REST da miniatura usa a porta 8080 sem um parâmetro na Source.
 - **Page Seek** fica antes dos demais parâmetros, usa a faixa normalizada para cobrir exatamente o arquivo e mostra o número inteiro da página/slide atual, começando em 1. O salto direto do PDF também retorna a rolagem ao topo.
 - Em PDF, **Page - / Page +** rolam quando a página está cortada verticalmente; na borda, trocam de página. Em PPTX, navegam pelas etapas da apresentação.
+- Ao voltar para a página anterior de um PDF em **Fill**, o helper restaura a visualização no fim da página de destino, respeitando a rolagem máxima daquela página.
 - O áudio do PPTX é produzido pelo dispositivo padrão do Windows e não é roteado pelo mixer do Arena.
 - A arte PNG de espera é incorporada à DLL: ela aparece no output sem quadro e como miniatura estática FFGL da Source. A miniatura específica do clip continua dependendo do comando do Arena ou da integração REST opcional.
 

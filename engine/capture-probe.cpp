@@ -129,7 +129,15 @@ int wmain(int argc, wchar_t** argv) try {
                     needsRender=false;
                 } else if (event==WAIT_OBJECT_0+1 && index>0) {
                     --index;
-                    setScroll(0.0f);
+                    if (mode==2) {
+                        const auto previousPage=doc.GetPage(index);
+                        const auto previousSize=previousPage.Size();
+                        const float previousRatio=(float(outputWidth)/float(outputHeight))*previousSize.Height/previousSize.Width;
+                        const float previousExtentY=(std::max)(1.0f,previousRatio)*zoom;
+                        setScroll((std::max)(0.0f,1.0f-1.0f/previousExtentY));
+                    } else {
+                        setScroll(0.0f);
+                    }
                     InterlockedExchange(&state->currentPage,static_cast<LONG>(index+1));
                     needsRender=true;
                 } else if (event==WAIT_OBJECT_0+2 && index+1<doc.PageCount()) {
