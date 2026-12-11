@@ -25,7 +25,7 @@ Essa integração é opcional para a reprodução. Se a API estiver desligada ou
 
 ## Build e CI
 
-Com MSVC v143 e Windows SDK, execute **scripts/test.cmd** e **scripts/build-source.cmd**. Para criar um ZIP, execute **scripts/package-release.ps1** com uma versão. O workflow [OpenDeck CI](.github/workflows/ci.yml) testa e compila em pushes para **main**. Esses pushes geram um artefato temporário; enviar uma tag **v0.1.0** executa o mesmo build e publica o ZIP em **Releases**.
+Com MSVC v143 e Windows SDK, execute **scripts/test.cmd** e **scripts/build-source.cmd**. Para criar o ZIP e o instalador Windows, execute **scripts/package-release.ps1** com uma versão. O instalador gerado em **out/release** localiza instalações existentes do OpenDeck e substitui seus arquivos; na primeira instalação, usa a pasta padrão de efeitos extras do Resolume. O workflow [OpenDeck CI](.github/workflows/ci.yml) testa e compila em pushes para **main**. Esses pushes geram artefatos temporários; enviar uma tag **v0.1.0** publica o ZIP e o instalador em **Releases**.
 
 ## Licença
 

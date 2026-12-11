@@ -38,11 +38,13 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME -replace '^v', '' }
           .\scripts\package-release.ps1 -Version $version
 
-      - name: Upload release ZIP
+      - name: Upload release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OpenDeck-win-x64-${{ github.sha }}
-          path: out/release/*.zip
+          path: |
+            out/release/*.zip
+            out/release/*.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -53,7 +55,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download release ZIP
+      - name: Download release files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: OpenDeck-win-x64-${{ github.sha }}
@@ -62,7 +64,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          files: dist/OpenDeck-*.zip
+          files: |
+            dist/OpenDeck-*.zip
+            dist/OpenDeck-*-Setup.exe
           fail_on_unmatched_files: true
           generate_release_notes: true
         env:

@@ -8,10 +8,13 @@
 
 ## Instalar
 
-1. Feche o Arena.
-2. Extraia o conteúdo de OpenDeck-*-win-x64.zip para uma pasta própria dentro da pasta de plugins FFGL configurada no Arena.
-3. Abra o Arena e adicione **OpenDeck** a um clip.
-4. No parâmetro **File**, selecione um PDF ou PPTX. A Source abre o arquivo automaticamente.
+1. Feche o Arena se estiver aberto.
+2. Execute **OpenDeck-*-Setup.exe**. O instalador substitui as instalações existentes encontradas e, na primeira instalação, usa `Documentos\Resolume Arena\Extra Effects\OpenDeck`.
+3. Se o plugin estiver em uma pasta FFGL personalizada, use **Escolher outra pasta** no instalador. O Windows pode solicitar permissão de administrador para pastas protegidas.
+4. Abra o Arena e adicione **OpenDeck** a um clip.
+5. No parâmetro **File**, selecione um PDF ou PPTX. A Source abre o arquivo automaticamente.
+
+O ZIP continua disponível para instalação manual: extraia seu conteúdo para uma pasta própria dentro de uma pasta FFGL configurada no Arena.
 
 ## Miniatura do clip
 
@@ -23,9 +26,9 @@ Consulte a documentação da [configuração do Webserver](https://resolume.com/
 
 ## Compilar e validar
 
-Com MSVC v143 e Windows SDK instalados, rode **scripts/test.cmd**, **scripts/build-source.cmd** e **scripts/package-release.ps1** com a versão desejada.
+Com MSVC v143 e Windows SDK instalados, rode **scripts/test.cmd**, **scripts/build-source.cmd** e **scripts/package-release.ps1** com a versão desejada. O pacote em `out\release` inclui o ZIP e `OpenDeck-<versão>-Setup.exe`; `scripts/build-installer.ps1` também permite gerar somente o instalador.
 
-O ZIP aparece em out\release. O GitHub Actions executa testes, build e empacotamento em Windows x64. Pushes para main deixam um artefato temporário na execução do workflow. Push de uma tag no formato v* cria uma GitHub Release e anexa o ZIP.
+O ZIP e o instalador aparecem em out\release. O GitHub Actions executa testes, build e empacotamento em Windows x64. Pushes para main deixam os artefatos temporários na execução do workflow. Push de uma tag no formato v* cria uma GitHub Release e anexa ambos.
 
 ## Licença
 

@@ -32,3 +32,5 @@ if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 $files = $required | ForEach-Object { Join-Path $source $_ }
 Compress-Archive -Path $files -DestinationPath $zip -CompressionLevel Optimal
 Write-Output "Created $zip"
+
+& (Join-Path $PSScriptRoot 'build-installer.ps1') -Version $Version
